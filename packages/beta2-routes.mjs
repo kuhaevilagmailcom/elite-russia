@@ -68,14 +68,18 @@ export async function beta2Routes(repo, env, demo) {
           }
         }
       }
-      json(r, 201, {
-        round: await crash.start(u.id, {
-          clientSeed: input.clientSeed,
-          selectedGift,
-        }),
-        mode: "TEST",
-        assetUse: "DISPLAY_REFERENCE_ONLY",
-      });
+      try {
+        json(r, 201, {
+          round: await crash.start(u.id, {
+            clientSeed: input.clientSeed,
+            selectedGift,
+          }),
+          mode: "TEST",
+          assetUse: "DISPLAY_REFERENCE_ONLY",
+        });
+      } catch (error) {
+        json(r, 400, { error: error.message || "Не удалось создать Crash-раунд" });
+      }
       return true;
     }
     const crashRoundMatch = path.match(/^\/api\/v1\/crash\/rounds\/([A-Za-z0-9-]+)$/);
