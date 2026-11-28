@@ -26,6 +26,7 @@ const fmt = (v) => {
 };
 const state = {
   page: "home",
+  crashDemo: { status: "idle", multiplier: 1, crashAt: 0, startedAt: 0, raf: 0 },
   tab: "store",
   query: "",
   collection: "",
@@ -68,6 +69,7 @@ const icons = {
     '<path d="M4 10h16v11H4zM2 7h20v3H2zM12 7v14M12 7C5 7 6 2 9 3c2 1 3 4 3 4zm0 0c7 0 6-5 3-4-2 1-3 4-3 4z"/>',
   profile: '<circle cx="12" cy="7" r="4" fill="currentColor" stroke="none"/><path d="M3 21v-2a9 9 0 0118 0v2z" fill="currentColor" stroke="none"/>',
   cart: '<path d="M2 3h3l3 12h11l3-9H6M9 20h.01M19 20h.01"/>',
+  crash: '<path d="M3 19h18M5 16l4-5 3 2 6-8M14 5h4v4"/>',
 };
 const icon = (n) => window.MM_ICONS?.[n] || `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[n] || ""}</svg>`;
 const uiIcon = (name) =>
@@ -618,11 +620,71 @@ function activityContent(){
  const types={listed:"Выставлен",sold:"Продан",price_changed:"Цена изменена",delisted:"Снят"};
  return `<div class="hero"><div><h1>Статистика</h1><div class="muted">Последние операции маркета</div></div>${btn("Обновить","refresh")}</div><section class="panel activity-chart"><div class="muted">Продажи в доступной истории · 7 дней UTC</div><strong class="activity-total">${total}</strong><div class="activity-bars" role="group" aria-label="Продажи по дням">${days.map(d=>`<div class="activity-day" aria-label="${esc(label(d))}: ${d.count}"><b>${d.count}</b><div class="activity-track"><span style="height:${d.count/max*100}%"></span></div><small>${esc(label(d))}</small></div>`).join("")}</div><p class="muted">Только полученные события, не полный оборот рынка. ${state.config.demo?"TEST · тестовые данные.":""}</p></section><div class="tabs activity-tabs">${[["all","Все"],["sold","Продажи"],["listed","Листинги"]].map(([id,n])=>`<button data-action="activity-filter" data-id="${id}" aria-pressed="${filter===id}" class="${filter===id?"active":""}">${n}</button>`).join("")}</div><div class="panel">${visible.map(a=>`<div class="row"><div><b>${esc(a.collection)} #${esc(a.number)}</b><div class="muted">${types[a.type]||esc(a.type)} · ${new Date(Number(a.created)).toLocaleString("ru")}</div></div><b>${money(a.price)}</b></div>`).join("")||empty("Нет операций")}</div>`;
 }
+function crashContent() {
+  const d=state.crashDemo;
+  const running=d.status==="running", crashed=d.status==="crashed";
+  const multiplier=(Number(d.multiplier)||1).toFixed(2);
+  return `<section class="crash-hero">
+    <div class="crash-head"><div><span class="eyebrow">MINION ORIGINAL GAME</span><h1>CRASH</h1><p>Забери множитель до обвала графика</p></div><span class="crash-test-tag">TEST · БЕЗ СТАВОК</span></div>
+    <div class="crash-stage ${running?"is-running":crashed?"is-crashed":""}" aria-live="polite">
+      <div class="crash-stage-top"><span>${running?"РАУНД ИДЁТ":crashed?"РАУНД ЗАВЕРШЁН":"ГОТОВ К ЗАПУСКУ"}</span><span class="crash-live-dot"></span></div>
+      <strong class="crash-multiplier" id="crash-multiplier">${multiplier}<small>x</small></strong>
+      <svg class="crash-chart" viewBox="0 0 640 250" role="img" aria-label="Демонстрационный график роста множителя"><defs><linearGradient id="crash-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffd429" stop-opacity=".28"/><stop offset="1" stop-color="#ffd429" stop-opacity="0"/></linearGradient></defs><path class="crash-grid" d="M0 50H640M0 110H640M0 170H640M80 0V250M200 0V250M320 0V250M440 0V250M560 0V250"/><path id="crash-area" class="crash-area" d="M0 238L0 238Z"/><path id="crash-line" class="crash-line" d="M0 238L0 238"/><circle id="crash-point" cx="0" cy="238" r="7"/></svg>
+      <p class="crash-stage-caption" id="crash-caption">${crashed?"Обвал демонстрационного раунда":running?"Наблюдайте за ростом множителя":"Запустите визуальную демонстрацию"}</p>
+    </div>
+    <div class="crash-controls">
+      <div class="crash-control-note"><b>Только визуальный режим</b><span>Здесь нет ставок, выигрышей, депозитов или перемещения Telegram-подарков.</span></div>
+      ${running?btn("Остановить просмотр","crash-stop","","danger-action"):btn(crashed?"Повторить демонстрацию":"Запустить демонстрацию","crash-start","","accent")}
+    </div>
+  </section>
+  <section class="crash-info-grid"><article class="crash-info-card"><span>Подарки для ставок</span><b>Отключено</b><small>Telegram Collectible Gifts</small></article><article class="crash-info-card"><span>Справедливость</span><b>Проверяемое ядро</b><small>Commit / reveal · версия 1</small></article></section>
+  <section class="panel crash-fairness"><div class="row"><h3>Как проверяется раунд</h3><span class="crash-test-tag">PROVABLY FAIR</span></div><ol><li>До раунда публикуется SHA-256 commitment серверного seed.</li><li>Результат вычисляется из HMAC-SHA256, client seed и nonce.</li><li>После завершения seed раскрывается и результат можно перепроверить.</li></ol><p class="muted">Математическое ядро уже находится в main. Этот экран пока показывает только локальную анимацию и не запускает серверные ставки.</p></section>`;
+}
+let crashFrame=0;
+function stopCrashPreview() {
+  if(crashFrame)cancelAnimationFrame(crashFrame);
+  crashFrame=0;
+}
+function startCrashPreview() {
+  stopCrashPreview();
+  const bytes=new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+  const crashAt=1.35+(bytes[0]/0xffffffff)*3.65;
+  const d=state.crashDemo;
+  d.status="running";d.multiplier=1;d.crashAt=crashAt;d.startedAt=performance.now();
+  render();
+  if(reducedMotion()) {
+    d.multiplier=crashAt;d.status="crashed";render();return;
+  }
+  const line=$("#crash-line"),area=$("#crash-area"),point=$("#crash-point"),value=$("#crash-multiplier"),caption=$("#crash-caption");
+  const frame=(now)=>{
+    if(d.status!=="running")return;
+    const elapsed=(now-d.startedAt)/1000;
+    const x=Math.min(620,elapsed*92);
+    const m=Math.exp(elapsed*.42);
+    const y=238-Math.min(210,Math.log(Math.max(1,m)) / Math.log(crashAt)*210);
+    d.multiplier=Math.min(m,crashAt);
+    const path=`M0 238 Q${Math.max(1,x*.42)} ${Math.max(20,238-(238-y)*.12)} ${x} ${y}`;
+    line.setAttribute("d",path);
+    area.setAttribute("d",path+` L${x} 250 L0 250Z`);
+    point.setAttribute("cx",x);point.setAttribute("cy",y);
+    value.innerHTML=d.multiplier.toFixed(2)+"<small>x</small>";
+    if(m>=crashAt||x>=620){
+      d.multiplier=crashAt;d.status="crashed";value.innerHTML=crashAt.toFixed(2)+"<small>x</small>";
+      caption.textContent="Демо-раунд завершился обвалом · активы не затрагивались";
+      document.querySelector(".crash-stage")?.classList.add("is-crashed");
+      return;
+    }
+    crashFrame=requestAnimationFrame(frame);
+  };
+  crashFrame=requestAnimationFrame(frame);
+}
 function page() {
   if (state.page === 'home') return homeContent();
   if (state.page === 'sales') return salesContent();
   if (state.page === "market") return marketContent();
   if (state.page === "activity") return activityContent();
+  if (state.page === "crash") return crashContent();
   if (state.page === "inventory") return inventoryContent();
   if (state.page === "giveaways")
     return `<div class="hero"><div><h1>Розыгрыши</h1><div class="muted">Только бесплатное участие</div></div>${btn("Создать", "giveaway-new", "", "accent")}</div><div class="giveaway-list">${state.giveaways
@@ -663,7 +725,7 @@ function render() {
     : state.walletBalance
       ? `<b>${fmt(state.walletBalance.balanceNano)} TON</b>`
       : `${gramIcon()}<b>${walletLabel()}</b>`;
-  app.innerHTML=`<div class="shell reference-shell page-${esc(state.page)}"><header class="reference-top"><button class="reference-brand" data-action="nav" data-id="home" aria-label="MINION MARKET — на главную"><img class="reference-brand-logo" src="/minion-logo.webp" alt="" width="36" height="36"><span>Minion <span class="brand-market">Market</span></span></button><button class="reference-balance" data-action="wallet" aria-label="Баланс и кошелёк">${headerBalance}</button><button class="top-cart" data-action="cart" aria-label="Корзина">${icon("cart")}${state.cart.size?`<sup>${state.cart.size}</sup>`:""}</button></header>${["home","market","giveaways"].includes(state.page)?`<div class="reference-shortcuts">${[["market","market","Маркет"],["offers","offers","Офферы"],["giveaways","giveaways","Розыгрыши"]].map(([route,i,label])=>`<button class="${state.page===route?"active":""}" data-action="${route==="offers"?"open-offers":"nav"}" data-id="${route}" title="${label}" aria-label="${label}">${icon(i)}<span>${label}</span></button>`).join("")}</div>`:""}<div class="reference-status"><b>${state.config.demo?"TEST":"PREVIEW"}</b> · ${state.config.demo?"Тестовые подарки и средства":"Реальные сделки пока отключены"}</div><main class="page-content${shouldAnimate?" page-enter":""}" id="main-content">${page()}</main></div><nav class="nav reference-nav" aria-label="Основная навигация">${[["home","Маркет"],["inventory","Мои подарки"],["sales","Продажи"],["profile","Профиль"]].map(([n,label])=>`<button data-action="nav" data-id="${n}" class="${state.page===n?"active":""}" ${state.page===n?'aria-current="page"':""}>${icon(n)}<span>${label}</span></button>`).join("")}</nav>`;
+  app.innerHTML=`<div class="shell reference-shell page-${esc(state.page)}"><header class="reference-top"><button class="reference-brand" data-action="nav" data-id="home" aria-label="MINION MARKET — на главную"><img class="reference-brand-logo" src="/minion-logo.webp" alt="" width="36" height="36"><span>Minion <span class="brand-market">Market</span></span></button><button class="reference-balance" data-action="wallet" aria-label="Баланс и кошелёк">${headerBalance}</button><button class="top-cart" data-action="cart" aria-label="Корзина">${icon("cart")}${state.cart.size?`<sup>${state.cart.size}</sup>`:""}</button></header>${["home","market","giveaways"].includes(state.page)?`<div class="reference-shortcuts">${[["market","market","Маркет"],["offers","offers","Офферы"],["giveaways","giveaways","Розыгрыши"]].map(([route,i,label])=>`<button class="${state.page===route?"active":""}" data-action="${route==="offers"?"open-offers":"nav"}" data-id="${route}" title="${label}" aria-label="${label}">${icon(i)}<span>${label}</span></button>`).join("")}</div>`:""}<div class="reference-status"><b>${state.config.demo?"TEST":"PREVIEW"}</b> · ${state.config.demo?"Тестовые подарки и средства":"Реальные сделки пока отключены"}</div><main class="page-content${shouldAnimate?" page-enter":""}" id="main-content">${page()}</main></div><nav class="nav reference-nav" aria-label="Основная навигация">${[["home","Маркет"],["inventory","Мои подарки"],["crash","Crash"],["sales","Продажи"],["profile","Профиль"]].map(([n,label])=>`<button data-action="nav" data-id="${n}" class="${state.page===n?"active":""}" ${state.page===n?'aria-current="page"':""}>${icon(n)}<span>${label}</span></button>`).join("")}</nav>`;
 
   observeGiftMedia(app);
   syncInventorySelection();
@@ -844,6 +906,12 @@ document.addEventListener("click", async (e) => {
   if (busy) return;
   try {
     switch (a) {
+      case "crash-start":
+        startCrashPreview();
+        break;
+      case "crash-stop":
+        stopCrashPreview();state.crashDemo.status="idle";state.crashDemo.multiplier=1;render();
+        break;
       case "giveaway-new": {
         const gifts = (state.me?.inventory || []).filter(
           (item) => !item.listing && !item.bundle && !item.best_offer,
@@ -1464,7 +1532,7 @@ async function init() {
   app.innerHTML='<div class="shell loading-shell" aria-busy="true" aria-label="Загрузка маркета"><div class="skeleton skeleton-header"></div><div class="skeleton skeleton-banner"></div><div class="skeleton-row"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div></div></div>';
   try {
     const startRoute = new URLSearchParams(location.search).get("startapp");
-    if (["home","market","inventory","giveaways","profile","sales","activity"].includes(startRoute)) state.page=startRoute;
+    if (["home","market","inventory","giveaways","profile","sales","activity","crash"].includes(startRoute)) state.page=startRoute;
     if(startRoute==="offers"){state.page="market";state.tab="offers";}
     if(startRoute==="wallet")state.page="profile";
     for (let i = 0; i < 20 && !window.Telegram?.WebApp; i++)
