@@ -151,7 +151,7 @@ export class CrashRounds {
     return this.repo.tx(async () => {
       await this.#settleDue(userId, Date.now());
       const row = await this.repo.get(
-        "SELECT * FROM crash_rounds WHERE user_id=? AND status='RUNNING' ORDER BY started_at DESC LIMIT 1",
+        "SELECT * FROM crash_rounds WHERE user_id=? ORDER BY started_at DESC LIMIT 1",
         userId,
       );
       return dto(row);
