@@ -53,7 +53,7 @@ test("nonce is isolated per user and increments per completed round", async () =
   const b = await rounds.start("player-b", { clientSeed: "same-seed" });
   assert.equal(a.nonce, 0);
   assert.equal(b.nonce, 0);
-  await repo.run("UPDATE crash_rounds SET ends_at=0 WHERE id=?", a.id);
+  await repo.run("UPDATE crash_rounds SET ends_at=0, started_at=0 WHERE id=?", a.id);
   const a2 = await rounds.start("player-a", { clientSeed: "same-seed" });
   assert.equal(a2.nonce, 1);
   await repo.close();
