@@ -753,6 +753,9 @@ function render() {
   app.innerHTML=`<div class="shell reference-shell page-${esc(state.page)}"><header class="reference-top"><button class="reference-brand" data-action="nav" data-id="home" aria-label="MINION MARKET — на главную"><img class="reference-brand-logo" src="/minion-logo.webp" alt="" width="36" height="36"><span>Minion <span class="brand-market">Market</span></span></button><button class="reference-balance" data-action="wallet" aria-label="Баланс и кошелёк">${headerBalance}</button><button class="top-cart" data-action="cart" aria-label="Корзина">${icon("cart")}${state.cart.size?`<sup>${state.cart.size}</sup>`:""}</button></header>${["home","market","giveaways"].includes(state.page)?`<div class="reference-shortcuts">${[["market","market","Маркет"],["offers","offers","Офферы"],["giveaways","giveaways","Розыгрыши"]].map(([route,i,label])=>`<button class="${state.page===route?"active":""}" data-action="${route==="offers"?"open-offers":"nav"}" data-id="${route}" title="${label}" aria-label="${label}">${icon(i)}<span>${label}</span></button>`).join("")}</div>`:""}<div class="reference-status"><b>${state.config.demo?"TEST":"PREVIEW"}</b> · ${state.config.demo?"Тестовые подарки и средства":"Реальные сделки пока отключены"}</div><main class="page-content${shouldAnimate?" page-enter":""}" id="main-content">${page()}</main></div><nav class="nav reference-nav" aria-label="Основная навигация">${[["home","Маркет"],["inventory","Мои подарки"],["crash","Crash"],["sales","Продажи"],["profile","Профиль"]].map(([n,label])=>`<button data-action="nav" data-id="${n}" class="${state.page===n?"active":""}" ${state.page===n?'aria-current="page"':""}>${icon(n)}<span>${label}</span></button>`).join("")}</nav>`;
 
   observeGiftMedia(app);
+  if(state.page==="crash")startCrashRuntime(state.crashRound);else stopCrashRuntime();
+  $("#crash-gift-select")?.addEventListener("change",e=>{state.crashGiftSlug=e.target.value;});
+  $("#crash-client-seed")?.addEventListener("input",e=>{state.crashClientSeed=e.target.value;});
   syncInventorySelection();
   animateBalance(previousBalance);
   $("#home-search-form")?.addEventListener("submit",e=>{e.preventDefault();state.query=$("#home-search").value;state.page="market";state.tab="store";pageShouldAnimate=true;render();scrollTo(0,0);});
@@ -931,12 +934,30 @@ document.addEventListener("click", async (e) => {
   if (busy) return;
   try {
     switch (a) {
-      case "crash-start":
-        startCrashPreview();
-        break;
-      case "crash-stop":
-        stopCrashPreview();state.crashDemo.status="idle";state.crashDemo.multiplier=1;render();
-        break;
+      case "crash-start": {
+        busy=true;
+        const clientSeed=$("#crash-client-seed")?.value.trim()||state.crashClientSeed;
+        const selectedGiftSlug=$("#crash-gift-select")?.value||"";
+        const result=await api("crash/rounds",{method:"POST",body:JSON.stringify({clientSeed,selectedGiftSlug})});
+        state.crashClientSeed=clientSeed;state.crashRound=result.round;
+        state.crashHistory=(await api("crash/history")).items||[];
+        render();break;
+      }
+      case "crash-seed": {
+        state.crashClientSeed=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,"0")).join("");
+        render();break;
+      }
+      case "crash-refresh": {
+        const [current,history]=await Promise.all([api("crash/current"),api("crash/history")]);
+        state.crashRound=current.round||null;state.crashHistory=history.items||[];render();break;
+      }
+      case "crash-verify": {
+        const round=state.crashHistory.find(x=>x.id===id)||state.crashRound;
+        if(!round?.reveal)throw Error("Seed ещё не раскрыт");
+        const valid=await verifyCrashRevealClient(round.reveal);
+        if(!valid)throw Error("Provably Fair: проверка не пройдена");
+        state.crashVerified.add(id);render();toast("Раунд независимо проверен в браузере");break;
+      }
       case "giveaway-new": {
         const gifts = (state.me?.inventory || []).filter(
           (item) => !item.listing && !item.bundle && !item.best_offer,
