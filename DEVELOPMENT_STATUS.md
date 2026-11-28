@@ -118,3 +118,12 @@ Deployment configuration required for a live balance:
 - The interactive button starts a local visual preview only. It does not create a server round, accept or lock Telegram gifts, award value, or write a fake round history.
 - The page explains the existing commit/reveal verification primitive and clearly distinguishes it from this client-side animation. Telegram Collectible Gift selection and all real-asset staking remain disabled pending verified ownership, official transfer/custody path, atomic settlement, independent security and legal/platform review.
 - Automated CI and browser screenshots are pending; no visual acceptance is claimed yet.
+
+
+## MINION CRASH — server-backed TEST gameplay (2026-11-29)
+- Added authenticated persistent crash rounds using the existing versioned SHA-256 commitment / HMAC-SHA256 outcome protocol. The server stores the secret seed and crash point privately, publishes only the commitment/client seed/nonce before the round, and reveals the secret only after the server-side crash deadline.
+- Added per-user nonce counters, one-active-round enforcement, private history (last 30), current/latest round retrieval, and an authenticated verification endpoint.
+- Added optional Telegram Collectible Gift selection. Restricted mode accepts only a gift reference already present in the user's private Telegram reference list; demo mode accepts only catalog metadata. The reference is snapshotted into the round history for display only. It is not an ownership proof, stake, custody lock, transfer or payout.
+- Replaced the local-only animation with a server-backed round, polling, animated graph, reveal panel and browser-side WebCrypto verification of both SHA-256 commitment and HMAC result.
+- Added service/API tests for secret separation, reveal timing, nonce isolation, concurrency, user privacy, selected-gift sanitization, and invalid input; browser QA now exercises a real TEST round and client-side verification.
+- **Still TEST only:** no real collectible staking, cashout, prize, payout, asset movement, or custody. Do not enable until supported Telegram transfer/custody, atomic settlement, independent security audit, legal/platform review and operational reconciliation are complete. CI and screenshot review are pending.
