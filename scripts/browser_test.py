@@ -52,6 +52,10 @@ with sync_playwright() as p:
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'Crash horizontal overflow at {w}'
         page.screenshot(path=OUT/f'crash-{w}.png',full_page=True)
         if w==390:
+            page.evaluate("""()=>{state.collectibles=[{slug:'FixtureGift-77',collection:'Fixture Gift',number:77,model:'Blue'}];render()}""")
+            page.locator('#crash-gift-select').select_option('FixtureGift-77')
+            assert page.locator('.crash-selected-gift').count()==1
+            page.locator('#crash-gift-select').select_option('')
             page.locator('[data-action="crash-start"]').click()
             page.wait_for_function("()=>state.crashRound?.status==='CRASHED'",timeout=18000)
             assert page.locator('#crash-multiplier').inner_text().endswith('x')
