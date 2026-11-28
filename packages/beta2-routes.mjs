@@ -36,7 +36,7 @@ export async function beta2Routes(repo, env, demo) {
       admin(u) || hasPermission(roles.get(u.id), permission);
     const session = hashToken((q.headers.authorization || "").slice(7));
     if (path === "/api/v1/crash/current" && method === "GET") {
-      json(r, 200, { round: await crash.current(u.id), mode: "TEST" });
+      json(r, 200, { round: await crash.current(u.id), mode: "TEST", serverNow: Date.now() });
       return true;
     }
     if (path === "/api/v1/crash/history" && method === "GET") {
@@ -76,6 +76,7 @@ export async function beta2Routes(repo, env, demo) {
           }),
           mode: "TEST",
           assetUse: "DISPLAY_REFERENCE_ONLY",
+          serverNow: Date.now(),
         });
       } catch (error) {
         json(r, 400, { error: error.message || "Не удалось создать Crash-раунд" });
@@ -86,7 +87,7 @@ export async function beta2Routes(repo, env, demo) {
     if (crashRoundMatch && method === "GET") {
       const round = await crash.get(u.id, crashRoundMatch[1]);
       if (!round) json(r, 404, { error: "Раунд не найден" });
-      else json(r, 200, { round, mode: "TEST" });
+      else json(r, 200, { round, mode: "TEST", serverNow: Date.now() });
       return true;
     }
     if (path === "/api/v1/crash/verify" && method === "POST") {
