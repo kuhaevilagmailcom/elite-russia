@@ -1,5 +1,5 @@
 """Real browser QA. Requires Python playwright and installed Chromium."""
-import os, pathlib
+import os, pathlib, json
 from playwright.sync_api import sync_playwright
 BASE=os.environ.get('MARKET_URL','http://127.0.0.1:3000')
 OUT=pathlib.Path('artifacts/screenshots')/os.environ.get('BROWSER_ENGINE','chromium');OUT.mkdir(parents=True,exist_ok=True)
@@ -18,6 +18,12 @@ with sync_playwright() as p:
             assert response.ok and response.headers['content-type']==mime, f'{asset}: {response.status} {response.headers}'
         assert '#30A1F5' in page.request.get(BASE+'/gram.svg').text()
         page.goto(BASE,wait_until='domcontentloaded');page.locator('.reference-banner').wait_for()
+        # The verified public catalog is available without Telegram login; it contains metadata only.
+        public_catalog=page.request.get(BASE+'/api/v1/public/collectibles')
+        assert public_catalog.ok, f'Public collectible catalog requires no login: {public_catalog.status}'
+        public_payload=public_catalog.json()
+        assert isinstance(public_payload.get('items'),list)
+        assert public_payload.get('source')=='Telegram metadata; not listed assets'
         page.locator('#splash').wait_for(state='detached')
         page.evaluate("async()=>{await document.fonts.ready;await document.fonts.load('600 16px Manrope Variable')}")
         assert page.evaluate("document.fonts.check('600 16px Manrope Variable')")
@@ -39,6 +45,42 @@ with sync_playwright() as p:
         assert page.locator('.reference-shell').evaluate('(e)=>parseFloat(getComputedStyle(e).paddingBottom)>=90')
         page.screenshot(path=OUT/f'home-{w}.png',full_page=True)
         if w==390:
+            # TEST-only Telegram media fixture: exercise the same original-media DOM/CSS path.
+            symbol_svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#fff" d="M50 2 61 37 98 50 61 63 50 98 39 63 2 50 39 37z"/></svg>'
+            preview_svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#ffd60a"/></svg>'
+            lottie_fixture={
+                "v":"5.7.0","fr":30,"ip":0,"op":60,"w":512,"h":512,"nm":"QA gift animation","ddd":0,"assets":[],
+                "layers":[{
+                    "ddd":0,"ind":1,"ty":4,"nm":"QA gift","sr":1,
+                    "ks":{"o":{"a":0,"k":100},"r":{"a":1,"k":[{"i":{"x":[0.833],"y":[0.833]},"o":{"x":[0.167],"y":[0.167]},"t":0,"s":[0]},{"t":60,"s":[360]}]},"p":{"a":0,"k":[256,256,0]},"a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}},
+                    "ao":0,
+                    "shapes":[{"ty":"el","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[180,180]},"d":1},{"ty":"fl","c":{"a":0,"k":[1,0.84,0.04,1]},"o":{"a":0,"k":100},"r":1},{"ty":"tr","p":{"a":0,"k":[0,0]},"a":{"a":0,"k":[0,0]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"o":{"a":0,"k":100}}],
+                    "ip":0,"op":60,"st":0,"bm":0
+                }]
+            }
+            def gift_media_fixture(route):
+                name=route.request.url.rsplit('/',1)[-1]
+                if name=='model-animation-fixture':
+                    route.fulfill(status=200,content_type='application/json',body=json.dumps(lottie_fixture))
+                elif name=='symbol-fixture':
+                    route.fulfill(status=200,content_type='image/svg+xml',body=symbol_svg)
+                else:
+                    route.fulfill(status=200,content_type='image/svg+xml',body=preview_svg)
+            page.route('**/api/v1/media/telegram/*',gift_media_fixture)
+            page.evaluate("""()=>{window.qaCollectibles=state.collectibles;state.collectibles=[{slug:'QA-Public-Animated-42',collection:'QA Public Gift',number:42,model:'Animated model',backdrop:'Sapphire',symbol:'Star',backdropColors:{center:0x263f89,edge:0x101b43,symbol:0xf6d8ff,text:0xffffff},symbolMediaUrl:'/api/v1/media/telegram/symbol-fixture',modelMediaUrl:'/api/v1/media/telegram/model-preview-fixture',modelAnimationUrl:'/api/v1/media/telegram/model-animation-fixture'}];state.page='home';render()}""")
+            qa_gift=page.locator('[data-gift-slug="QA-Public-Animated-42"]')
+            qa_gift.scroll_into_view_if_needed()
+            pattern=qa_gift.locator('.gift-original-pattern')
+            pattern.wait_for()
+            pattern_style=pattern.evaluate('(e)=>({repeat:getComputedStyle(e).maskRepeat||getComputedStyle(e).webkitMaskRepeat,image:getComputedStyle(e).maskImage||getComputedStyle(e).webkitMaskImage})')
+            assert pattern_style['repeat']=='repeat',pattern_style
+            assert 'symbol-fixture' in pattern_style['image'],pattern_style
+            animation=qa_gift.locator('.gift-media-lottie')
+            animation.wait_for()
+            animation.wait_for(state='visible')
+            page.wait_for_function("""()=>{const e=document.querySelector('[data-gift-slug="QA-Public-Animated-42"] .gift-media-lottie');return e?.classList.contains('playing')&&e.querySelector('svg')}""",timeout=10000)
+            assert qa_gift.locator('.gift-media-lottie svg').count()==1
+            page.evaluate("()=>{state.collectibles=window.qaCollectibles;render()}")
             page.locator('.home-actions [data-action="deposit-gift"]').click()
             page.locator('dialog[open] #gift-link').wait_for()
             assert page.get_by_role('dialog').get_attribute('aria-labelledby') == 'sheet-title'
