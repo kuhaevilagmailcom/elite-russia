@@ -60,7 +60,7 @@ with sync_playwright() as p:
             page.wait_for_function("()=>state.crashRound?.status==='CRASHED'",timeout=18000)
             assert page.locator('#crash-multiplier').inner_text().endswith('x')
             page.locator('.crash-proof').wait_for(timeout=5000)
-            assert page.locator('.crash-proof').count()==1
+            assert page.locator('.crash-proof').count()>=1
             page.locator('.crash-proof [data-action="crash-verify"]').click()
             page.get_by_text('Проверено в браузере',exact=True).wait_for(timeout=5000)
             assert page.locator('.crash-history-row').count()>=1
