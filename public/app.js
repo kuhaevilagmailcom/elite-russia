@@ -673,7 +673,7 @@ function startCrashRuntime(round) {
   const frame=()=>{
     if(state.page!=="crash"||state.crashRound?.id!==id||state.crashRound?.status!=="RUNNING")return;
     const elapsed=Math.max(0,(Date.now()-started)/1000);
-    drawCrash(Math.exp(elapsed*rate),Math.min(.98,elapsed/15));
+    drawCrash(Math.exp(elapsed*rate),Math.min(.98,elapsed/11));
     crashFrame=requestAnimationFrame(frame);
   };
   crashFrame=requestAnimationFrame(frame);crashPolling=true;
@@ -759,7 +759,7 @@ function render() {
       stopCrashRuntime();
       if(state.crashRound?.status==="CRASHED"&&state.crashRound.reveal){
         const m=state.crashRound.reveal.crashAtCents/100;
-        drawCrash(m,Math.min(.98,Math.log(m)/.42/15));
+        drawCrash(m,Math.min(.98,Math.log(m)/.42/11));
         $(".crash-stage")?.classList.add("is-crashed");
       }
     }
