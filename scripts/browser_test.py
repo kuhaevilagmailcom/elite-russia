@@ -47,15 +47,20 @@ with sync_playwright() as p:
         page.locator('.reference-nav [data-id="crash"]').click()
         page.locator('.page-crash').wait_for()
         assert page.get_by_text('TEST · БЕЗ СТАВОК',exact=True).count()==1
-        assert page.get_by_text('Подарки для ставок',exact=True).count()==1
-        assert page.get_by_text('Отключено',exact=True).count()==1
-        page.locator('[data-action="crash-start"]').click()
-        page.wait_for_function("()=>state.crashDemo.status==='crashed'",timeout=15000)
-        assert page.locator('#crash-multiplier').inner_text().endswith('x')
-        assert page.get_by_text('Демо-раунд завершился обвалом · активы не затрагивались',exact=True).count()==1
-        assert page.locator('.crash-stage').evaluate('(e)=>e.classList.contains("is-crashed")')
+        assert page.locator('#crash-gift-select').count()==1
+        assert page.locator('#crash-client-seed').count()==1
+        assert page.get_by_text('Выбранный подарок прикрепляется к записи раунда только как визуальная ссылка.',exact=False).count()==0
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'Crash horizontal overflow at {w}'
         page.screenshot(path=OUT/f'crash-{w}.png',full_page=True)
+        if w==390:
+            page.locator('[data-action="crash-start"]').click()
+            page.wait_for_function("()=>state.crashRound?.status==='CRASHED'",timeout=18000)
+            assert page.locator('#crash-multiplier').inner_text().endswith('x')
+            assert page.locator('.crash-proof').count()==1
+            page.locator('[data-action="crash-verify"]').first.click()
+            assert page.get_by_text('Проверено в браузере',exact=True).count()>=1
+            assert page.locator('.crash-history-row').count()>=1
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.locator('.reference-nav [data-id="home"]').click()
         page.locator('.reference-banner').wait_for()
         if w==390:
