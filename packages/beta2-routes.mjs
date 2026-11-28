@@ -1,4 +1,5 @@
 import { ProofService } from "./blockchain/ton-proof.mjs";
+import { TonBalanceService } from "./blockchain/ton-balance.mjs";
 import { TelegramAPI } from "./telegram.mjs";
 import { CustodyEvidence } from "./custody/reconciliation.mjs";
 import { rolesFromEnv, hasPermission } from "./rbac.mjs";
@@ -16,6 +17,12 @@ export async function beta2Routes(repo, env, demo) {
   await evidence.initialize();
   const proof = new ProofService(repo, { domain: url.host, network });
   await proof.initialize();
+  const tonBalance = new TonBalanceService({
+    network: env.TON_NETWORK === "mainnet" ? "mainnet" : "testnet",
+    rpcNetwork: env.TON_RPC_NETWORK,
+    endpoint: env.TON_RPC_URL,
+    apiKey: env.TON_API_KEY,
+  });
   const giveaways = new GiveawayService(repo);
   await giveaways.initialize();
   await repo.exec(
@@ -71,6 +78,19 @@ export async function beta2Routes(repo, env, demo) {
     }
     if (path === "/api/v1/wallet/connection" && method === "DELETE") {
       json(r, 200, await proof.disconnect(u.id));
+      return true;
+    }
+    if (path === "/api/v1/wallet/balance" && method === "GET") {
+      const connection = await proof.connection(u.id);
+      if (!connection) {
+        json(r, 409, { error: "Сначала подключите и подтвердите TON-кошелёк" });
+        return true;
+      }
+      try {
+        json(r, 200, await tonBalance.getBalance(connection));
+      } catch (error) {
+        json(r, 503, { error: error.message || "Не удалось получить баланс TON" });
+      }
       return true;
     }
     if (path.startsWith("/api/v1/wallet/proof/")) {

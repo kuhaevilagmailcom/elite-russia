@@ -76,3 +76,18 @@ Baseline main efb8ec2 passed CI 45614554692. Legacy media refresh now compares t
 
 ## Batch refresh concurrency
 PR #32 merged; PR CI 45623807000 succeeded. Batch refresh now uses atomic payload comparison and counts only successful writes, skipping concurrently changed or removed references. Added same-timestamp metadata regression test. New CI pending; no live finance or custody changes.
+
+
+## Read-only TON wallet balance (2026-11-28)
+
+CI verified on PR #36 after the wallet UI test harness was updated:
+- Runs 46179306224 and 46179313530 passed on head `c6a05b5`.
+- `npm ci`, `npm run check`, `npm test` (81 tests), TON SDK integration tests, PostgreSQL integration, Chromium and WebKit browser QA, Docker build, and the secrets scan passed.
+- Added authenticated `GET /api/v1/wallet/balance`. It reads only the native TON balance for an already stored TON Proof connection, validates the proof timestamp, raw address, wallet chain id and RPC network, and returns exact nanoTON as a decimal string.
+- The UI labels this separately as **Баланс сети TON**; the internal GRAM/TEST trading ledger remains separate. Balance lookup is read-only. No payment, transfer, deposit, withdrawal or custody operation was added.
+
+Deployment configuration required for a live balance:
+- `TON_RPC_URL`: HTTPS TON RPC endpoint.
+- `TON_RPC_NETWORK`: `mainnet` or `testnet`, matching both the RPC endpoint and `TON_NETWORK`.
+- `TON_API_KEY`: deployment secret when the RPC provider requires it; never put it in the URL or source.
+- In TEST/demo mode the UI intentionally does not display a fabricated wallet balance. External wallet/provider verification has not been performed by CI.
