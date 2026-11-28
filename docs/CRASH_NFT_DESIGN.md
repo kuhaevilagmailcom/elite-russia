@@ -1,8 +1,8 @@
 # MINION CRASH — Telegram Collectible Gifts
 
-## Current delivery: provably-fair TEST engine only
+## Current delivery: server-backed provably-fair TEST rounds
 
-The first implementation is deliberately limited to deterministic round outcomes and public verification. It does **not** accept gift references, lock assets, move gifts, create financial liabilities, or award prizes. It is not a playable real-asset gambling service.
+The current implementation supports authenticated TEST rounds, a persistent per-user round history, a client-selected Telegram gift reference, and independent browser verification after reveal. A selected gift is stored only as a display reference. It is not a stake, ownership certificate, custody lock, transfer, prize, payout, or financial liability. This is not a playable real-asset gambling service.
 
 ### Round protocol v1
 
@@ -14,7 +14,11 @@ The first implementation is deliberately limited to deterministic round outcomes
 
 The secret seed must remain server-side until the round is irrevocably complete. Never return the complete internal round object from an API.
 
-### Telegram gift asset model (not implemented)
+### Telegram gift reference vs. asset custody
+
+The TEST UI can attach a selected gift reference to a round. In restricted mode the reference must already exist in that user's private personal-gift reference list with a recent observed status; in demo mode it must exist in the public metadata catalog. The reference is snapshotted for display/history only. Telegram `getUserGifts` can include gifts that are hosted, so this check does not prove beneficial ownership and does not permit staking.
+
+### Real Telegram gift asset model (not implemented)
 
 A Telegram Collectible Gift is not an image URL or an on-chain TON NFT. Before any future real-asset mode can be considered, the backend must have an officially supported transfer/custody path and independently re-check, immediately before locking:
 
@@ -31,4 +35,4 @@ A public `getUniqueGift` catalog record proves metadata only; it does not prove 
 - Do not let TEST fixtures enter the real collectible inventory or public marketplace.
 - No real Telegram gifts, TON, GRAM or other assets are accepted as stakes.
 - Do not expose a wager, payout or withdrawal endpoint until legal/platform review, a supported Telegram transfer mechanism, independent security review, atomic custody/settlement, dispute handling and operational reconciliation are complete.
-- The current crash engine is an outcome-verification primitive, not evidence that the game is fair in production or approved for real-asset wagering.
+- The current crash engine is a TEST outcome-verification primitive. It is not evidence that the game is fair in production or approved for real-asset wagering.

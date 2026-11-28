@@ -40,10 +40,33 @@ with sync_playwright() as p:
         assert page.locator('.account-summary').count()==0
         assert page.locator('.storefront-grid .gift').count()>0
         assert page.locator('.home-actions button').count()==2
-        assert page.locator('.reference-nav button').count()==4
+        assert page.locator('.reference-nav button').count()==5
         assert page.locator('.reference-nav span').evaluate_all('(els)=>els.every(e=>getComputedStyle(e).whiteSpace === "nowrap" && e.scrollWidth <= e.parentElement.clientWidth+1)')
         assert page.locator('.reference-shell').evaluate('(e)=>parseFloat(getComputedStyle(e).paddingBottom)>=90')
         page.screenshot(path=OUT/f'home-{w}.png',full_page=True)
+        page.locator('.reference-nav [data-id="crash"]').click()
+        page.locator('.page-crash').wait_for()
+        assert page.get_by_text('TEST · БЕЗ СТАВОК',exact=True).count()==1
+        assert page.locator('#crash-gift-select').count()==1
+        assert page.locator('#crash-client-seed').count()==1
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'Crash horizontal overflow at {w}'
+        page.screenshot(path=OUT/f'crash-{w}.png',full_page=True)
+        if w==390:
+            page.evaluate("""()=>{state.collectibles=[{slug:'FixtureGift-77',collection:'Fixture Gift',number:77,model:'Blue'}];render()}""")
+            page.locator('#crash-gift-select').select_option('FixtureGift-77')
+            assert page.locator('.crash-selected-gift').count()==1
+            page.locator('#crash-gift-select').select_option('')
+            page.locator('[data-action="crash-start"]').click()
+            page.wait_for_function("()=>state.crashRound?.status==='CRASHED'",timeout=18000)
+            assert page.locator('#crash-multiplier').inner_text().endswith('x')
+            page.locator('.crash-proof').wait_for(timeout=5000)
+            page.locator('.crash-proof [data-action="crash-verify"]').wait_for(timeout=5000)
+            page.locator('.crash-proof [data-action="crash-verify"]').click()
+            page.get_by_text('Проверено в браузере',exact=True).wait_for(timeout=5000)
+            assert page.locator('.crash-history-row').count()>=1
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.locator('.reference-nav [data-id="home"]').click()
+        page.locator('.reference-banner').wait_for()
         if w==390:
             # TEST-only Telegram media fixture: exercise the same original-media DOM/CSS path.
             symbol_svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#fff" d="M50 2 61 37 98 50 61 63 50 98 39 63 2 50 39 37z"/></svg>'
