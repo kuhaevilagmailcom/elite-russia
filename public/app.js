@@ -138,16 +138,18 @@ async function reload() {
     api("bundles"),
     api("analytics"),
   ]);
+  // The storefront is public: load verified Telegram gift metadata without a session.
+  try {
+    const collectibles = await api("public/collectibles");
+    state.collectibles = collectibles.items || [];
+  } catch {
+    state.collectibles = [];
+  }
   if (state.token) {
     try {
-      const [collectibles, giveaways] = await Promise.all([
-        api("collectibles"),
-        api("giveaways"),
-      ]);
-      state.collectibles = collectibles.items || [];
+      const giveaways = await api("giveaways");
       state.giveaways = giveaways.items || [];
     } catch {
-      state.collectibles = [];
       state.giveaways = [];
     }
   }
@@ -297,7 +299,7 @@ function giftBackdrop(g){
  const pattern=typeof g.symbolMediaUrl==="string"&&/^\/api\/v1\/media\/telegram\/[A-Za-z0-9_-]{5,512}$/.test(g.symbolMediaUrl)?g.symbolMediaUrl:null;
  const styles=center&&edge?`--gift-center:${center};--gift-edge:${edge};`:"";
  const patternStyle=pattern&&symbol?`--gift-symbol:${symbol};--gift-symbol-url:url('${pattern}');`:"";
- return `<div class="gift-original-backdrop ${center&&edge?"has-colors":""}" style="${styles+patternStyle}" aria-hidden="true">${patternStyle?Array.from({length:12},(_,i)=>`<i class="gift-symbol gift-symbol-${i}"></i>`).join(""):""}</div>`;
+ return `<div class="gift-original-backdrop ${center&&edge?"has-colors":""}" style="${styles+patternStyle}" aria-hidden="true">${patternStyle?'<i class="gift-original-pattern"></i>':""}</div>`;
 }
 function giftMedia(g) {
   const safe = (url) => typeof url === "string" && /^\/api\/v1\/media\/telegram\/[A-Za-z0-9_-]{5,512}$/.test(url);
@@ -374,7 +376,7 @@ document.addEventListener("error", event => {
 }, true);
 function collectibleCard(g) {
   const media = giftMedia(g);
-  return `<article class="gift real-gift"><div class="real-gift-art">${media}<span class="serial">#${esc(g.number)}</span><span class="verified-source">Telegram</span></div><div class="info"><div class="name">${esc(g.collection)}</div><div class="muted">${esc(g.model || "Модель не указана")}</div><div class="traits"><span>${esc(g.backdrop || "—")}</span><span>${esc(g.symbol || "—")}</span></div><a class="gift-link" href="https://t.me/nft/${encodeURIComponent(g.slug)}" target="_blank" rel="noopener noreferrer">Открыть в Telegram</a></div></article>`;
+  return `<article class="gift real-gift" data-gift-slug="${esc(g.slug)}"><div class="real-gift-art">${media}<span class="serial">#${esc(g.number)}</span><span class="verified-source">Telegram</span></div><div class="info"><div class="name">${esc(g.collection)}</div><div class="muted">${esc(g.model || "Модель не указана")}</div><div class="traits"><span>${esc(g.backdrop || "—")}</span><span>${esc(g.symbol || "—")}</span></div><a class="gift-link" href="https://t.me/nft/${encodeURIComponent(g.slug)}" target="_blank" rel="noopener noreferrer">Открыть в Telegram</a></div></article>`;
 }
 const empty = (title, sub = "", kind = "inventory") =>
   `<div class="empty"><img class="empty-mascot" src="/minion-logo.webp" alt="" width="56" height="56" loading="lazy"><strong>${esc(title)}</strong>${sub?`<span>${esc(sub)}</span>`:""}</div>`;
