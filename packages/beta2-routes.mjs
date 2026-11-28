@@ -6,6 +6,7 @@ import { rolesFromEnv, hasPermission } from "./rbac.mjs";
 import { hashToken } from "./market-safety.mjs";
 import { GiveawayService } from "./giveaways.mjs";
 import { PersonalGifts } from "./personal-gifts.mjs";
+import { CrashRounds } from "./crash-rounds.mjs";
 export async function beta2Routes(repo, env, demo) {
   const url = new URL(env.APP_URL || "http://localhost:3000");
   const network = env.TON_NETWORK === "mainnet" ? "-239" : "-3";
@@ -25,6 +26,8 @@ export async function beta2Routes(repo, env, demo) {
   });
   const giveaways = new GiveawayService(repo);
   await giveaways.initialize();
+  const crash = new CrashRounds(repo);
+  await crash.initialize();
   await repo.exec(
     "CREATE TABLE IF NOT EXISTS collectible_catalog (slug TEXT PRIMARY KEY, payload TEXT NOT NULL, checked BIGINT NOT NULL)",
   );
@@ -32,6 +35,61 @@ export async function beta2Routes(repo, env, demo) {
     const can = (permission) =>
       admin(u) || hasPermission(roles.get(u.id), permission);
     const session = hashToken((q.headers.authorization || "").slice(7));
+    if (path === "/api/v1/crash/current" && method === "GET") {
+      json(r, 200, { round: await crash.current(u.id), mode: "TEST" });
+      return true;
+    }
+    if (path === "/api/v1/crash/history" && method === "GET") {
+      json(r, 200, { items: await crash.history(u.id), mode: "TEST" });
+      return true;
+    }
+    if (path === "/api/v1/crash/rounds" && method === "POST") {
+      const input = await body(q);
+      let selectedGift = null;
+      if (input.selectedGiftSlug != null && input.selectedGiftSlug !== "") {
+        if (typeof input.selectedGiftSlug !== "string" ||
+            !/^[A-Za-z0-9_-]{1,110}-[1-9][0-9]{0,11}$/.test(input.selectedGiftSlug)) {
+          json(r, 400, { error: "Некорректный Telegram Collectible Gift" });
+          return true;
+        }
+        if (demo) {
+          const row = await repo.get("SELECT payload FROM collectible_catalog WHERE slug=?", input.selectedGiftSlug);
+          if (!row) {
+            json(r, 404, { error: "Подарок отсутствует в проверенном каталоге" });
+            return true;
+          }
+          selectedGift = JSON.parse(row.payload);
+        } else {
+          const refs = await personal.list(u.id);
+          selectedGift = refs.find(x => x.slug === input.selectedGiftSlug && x.status === "observed") || null;
+          if (!selectedGift) {
+            json(r, 409, { error: "Подарок не найден в ваших актуальных Telegram-ссылках. Обновите инвентарь." });
+            return true;
+          }
+        }
+      }
+      json(r, 201, {
+        round: await crash.start(u.id, {
+          clientSeed: input.clientSeed,
+          selectedGift,
+        }),
+        mode: "TEST",
+        assetUse: "DISPLAY_REFERENCE_ONLY",
+      });
+      return true;
+    }
+    const crashRoundMatch = path.match(/^\\/api\\/v1\\/crash\\/rounds\\/([A-Za-z0-9-]+)$/);
+    if (crashRoundMatch && method === "GET") {
+      const round = await crash.get(u.id, crashRoundMatch[1]);
+      if (!round) json(r, 404, { error: "Раунд не найден" });
+      else json(r, 200, { round, mode: "TEST" });
+      return true;
+    }
+    if (path === "/api/v1/crash/verify" && method === "POST") {
+      const input = await body(q);
+      json(r, 200, crash.verify(input.reveal));
+      return true;
+    }
     if (path === "/api/v1/giveaways" && method === "GET") {
       json(r, 200, {
         enabled: env.GIVEAWAYS_ENABLED !== "false",
