@@ -30,3 +30,10 @@ test("proof failure closes picker and presents retry without disconnecting a ver
 test("already verified restored connection does not open picker",async()=>{
  const s=setup({restored:true});await s.connect();assert(!s.calls.includes("sdk-open"));assert(s.calls.some(x=>x.includes("Mainnet")));
 });
+
+test("read-only network balance is shown as TON separately from the internal GRAM ledger",()=>{
+ assert.match(source,/api\(["']wallet\/balance["']\)/);
+ assert.match(source,/Баланс сети TON/);
+ assert.match(source,/currency!=="TON"/);
+ assert.match(source,/walletBalanceLabel/);
+});

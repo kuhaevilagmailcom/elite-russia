@@ -116,3 +116,9 @@ dialog.sheet-reset{transition:transform 180ms ease-out,opacity 180ms ease-out}
 button .money{justify-content:center}
 .panel>.empty{border:0;background:transparent;margin:0}
 .metric .money{font-size:inherit}
+
+/* Read-only native TON balance is visually distinct from the internal GRAM ledger. */
+.wallet-network-balance{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:12px}
+.wallet-network-balance span{color:var(--muted)}
+.wallet-network-balance b{font-variant-numeric:tabular-nums;text-align:right}
+.wallet-balance-error{grid-column:1/-1;color:var(--muted);font-size:11px;overflow-wrap:anywhere}

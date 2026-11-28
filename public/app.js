@@ -44,6 +44,10 @@ const state = {
   personalGifts: [],
   giveaways: [],
   me: null,
+  walletConnection: null,
+  walletBalance: null,
+  walletBalanceError: "",
+  walletBalanceLoading: false,
   config: { demo: true },
   token: sessionStorage.getItem("mm-session") || "",
 };
@@ -158,16 +162,49 @@ async function reload() {
     } catch { /* leave empty */ }
   }
   state.walletConnection=null;
+  state.walletBalance=null;
+  state.walletBalanceError="";
+  state.walletBalanceLoading=false;
   if (state.token) {
     try {
       state.me = await api("state");
-      if(!state.config.demo)try{state.walletConnection=(await api("wallet/connection")).connection||null;}catch{}
+      if(!state.config.demo) {
+        try { state.walletConnection=(await api("wallet/connection")).connection||null; } catch {}
+        if(state.walletConnection) await refreshWalletBalance(true);
+      }
     } catch (e) {
       state.token = "";
       state.me = null;
       state.personalGifts = [];
       sessionStorage.removeItem("mm-session");
     }
+  }
+}
+async function refreshWalletBalance(force=false) {
+  const connection=state.walletConnection;
+  if(!connection) {
+    state.walletBalance=null;
+    state.walletBalanceError="";
+    state.walletBalanceLoading=false;
+    return null;
+  }
+  if(!force&&state.walletBalance?.address===connection.address&&Date.now()-Number(state.walletBalance.checkedAt)<30000) return state.walletBalance;
+  state.walletBalanceLoading=true;
+  try {
+    const result=await api("wallet/balance");
+    if(state.walletConnection?.address!==connection.address) return null;
+    if(result.address!==connection.address||result.network!==connection.network||result.currency!=="TON"||result.decimals!==9||typeof result.balanceNano!=="string"||!/^\d+$/.test(result.balanceNano)) throw Error("Ответ TON RPC не совпадает с подтверждённым кошельком");
+    state.walletBalance=result;
+    state.walletBalanceError="";
+    return result;
+  } catch(error) {
+    if(state.walletConnection?.address===connection.address) {
+      state.walletBalance=null;
+      state.walletBalanceError=error.message||"Не удалось получить баланс TON";
+    }
+    return null;
+  } finally {
+    state.walletBalanceLoading=false;
   }
 }
 let timer, sheetCloseTimer, sheetDrag;
@@ -459,6 +496,16 @@ function searchBar(id,placeholder,value=""){
  return `<label class="search-field">${icon("search")}<input id="${id}" type="search" placeholder="${placeholder}" aria-label="${placeholder}" value="${esc(value)}"></label>`;
 }
 function walletLabel(){return state.walletConnection?"Подключён":"Кошелёк";}
+function walletBalanceLabel(){
+  if(state.config.demo)return "Недоступен в TEST";
+  if(!state.walletConnection)return "Не подключён";
+  if(state.walletBalanceLoading)return "Загрузка…";
+  return state.walletBalance?fmt(state.walletBalance.balanceNano)+" TON":"Недоступен";
+}
+function walletDialogContent(){
+  const w=state.walletConnection;
+  return `<div class="detail"><div class="wallet-summary"><b>${w?"Подключение подтверждено":"Кошелёк не подключён"}</b>${w?`<p class="muted">Сеть: ${w.network==="-239"?"Mainnet":w.network==="-3"?"Testnet":"Неизвестна"}</p><p class="wallet-address">${esc(w.address)}</p>${btn(icon("copy")+" Копировать адрес","wallet-copy")}`:""}</div><div class="trait-table"><div class="trait-row"><span>Баланс сети TON</span><b>${esc(walletBalanceLabel())}</b></div><div class="trait-row"><span>Торговый баланс</span><b>${state.config.demo?money(state.me?.balance.available||0):"Недоступен"}</b></div></div>${state.walletBalanceError?`<p class="muted" role="status">${esc(state.walletBalanceError)}</p>`:""}<p class="muted">Баланс TON доступен только для чтения. Депозиты и вывод отключены.</p>${w?btn("Обновить баланс","wallet-refresh"):""}${w?btn("Отключить кошелёк","disconnect","","danger-action"):btn("Подключить кошелёк","connect","","accent")}${btn("История операций","history")}</div>`;
+}
 function homeContent(){
  const listings=[...(state.market||[])],catalog=state.collectibles||[],collections=grouped().slice(0,6);
  if(state.sort==="low")listings.sort((a,b)=>BigInt(a.price)<BigInt(b.price)?-1:1);
@@ -557,7 +604,7 @@ function profileContent(){
  const count=(state.me?.inventory?.length||0)+state.personalGifts.length;
  const stats=state.me?.tradeStats||{};
  const menu=(i,label,action,id="")=>`<button class="profile-menu-item" data-action="${action}" data-id="${id}"><span class="profile-menu-icon">${icon(i)}</span><b>${label}</b><span class="profile-chevron">›</span></button>`;
- return `<div class="profile-screen"><h1>Профиль</h1><section class="profile-identity">${avatar}<div><h2>${esc(name)}</h2><p>${state.config.demo?"Тестовый аккаунт":state.me?.user?.username?"@"+esc(state.me.user.username):state.me?"Telegram аккаунт":"Войдите через Telegram"}</p></div></section><section class="profile-wallet"><div class="profile-wallet-title">${gramIcon()} <span>Торговый баланс</span></div><strong data-balance-value="${esc(String(state.me?.balance.available||0))}" data-balance-suffix=" ${esc(cur())}">${state.config.demo?fmt(state.me?.balance.available||0)+" "+esc(cur()):"—"}</strong><p>${state.config.demo?"Тестовые средства":state.walletConnection?esc(state.walletConnection.address.slice(0,9)+"…"+state.walletConnection.address.slice(-6))+" · баланс сети не получен":"Реальные операции пока отключены"}</p>${btn(state.walletConnection?"Управление":"Подключить кошелёк",state.walletConnection?"wallet":"connect","","accent")}${btn("История операций","history","","profile-secondary")}</section><div class="profile-stats"><button data-action="nav" data-id="inventory"><b>${count}</b><span>Подарки</span></button><button data-action="nav" data-id="sales"><b>${esc(stats.sold??0)}</b><span>Продажи</span></button><button data-action="nav" data-id="activity"><b>${esc(stats.bought??0)}</b><span>Покупки</span></button></div><section class="profile-menu">${menu("inventory","Мои подарки","nav","inventory")}${menu("sales","Мои продажи","nav","sales")}${menu("star","Избранное","favorites")}${menu("offers","Офферы","open-offers")}${menu("wallet","Кошелёк","connect")}${menu("support","Поддержка","support")}${state.config.demo?menu("profile","Сменить тестовый аккаунт","demo-switch"):""}</section><div class="panel"><h3>Уведомления</h3>${(state.me?.notifications||[]).map(n=>`<div class="row">${esc(n.message)}</div>`).join("")||'<div class="muted">Нет уведомлений</div>'}</div></div>`;
+ return `<div class="profile-screen"><h1>Профиль</h1><section class="profile-identity">${avatar}<div><h2>${esc(name)}</h2><p>${state.config.demo?"Тестовый аккаунт":state.me?.user?.username?"@"+esc(state.me.user.username):state.me?"Telegram аккаунт":"Войдите через Telegram"}</p></div></section><section class="profile-wallet"><div class="profile-wallet-title">${gramIcon()} <span>Торговый баланс</span></div><strong data-balance-value="${esc(String(state.me?.balance.available||0))}" data-balance-suffix=" ${esc(cur())}">${state.config.demo?fmt(state.me?.balance.available||0)+" "+esc(cur()):"—"}</strong><p>${state.config.demo?"Тестовые средства":state.walletConnection?esc(state.walletConnection.address.slice(0,9)+"…"+state.walletConnection.address.slice(-6)):"Реальные операции пока отключены"}</p><div class="wallet-network-balance"><span>Баланс сети TON</span><b>${esc(walletBalanceLabel())}</b></div>${state.walletBalanceError?`<p class="wallet-balance-error" role="status">${esc(state.walletBalanceError)}</p>`:""}${btn(state.walletConnection?"Управление":"Подключить кошелёк",state.walletConnection?"wallet":"connect","","accent")}${btn("История операций","history","","profile-secondary")}</section><div class="profile-stats"><button data-action="nav" data-id="inventory"><b>${count}</b><span>Подарки</span></button><button data-action="nav" data-id="sales"><b>${esc(stats.sold??0)}</b><span>Продажи</span></button><button data-action="nav" data-id="activity"><b>${esc(stats.bought??0)}</b><span>Покупки</span></button></div><section class="profile-menu">${menu("inventory","Мои подарки","nav","inventory")}${menu("sales","Мои продажи","nav","sales")}${menu("star","Избранное","favorites")}${menu("offers","Офферы","open-offers")}${menu("wallet","Кошелёк","connect")}${menu("support","Поддержка","support")}${state.config.demo?menu("profile","Сменить тестовый аккаунт","demo-switch"):""}</section><div class="panel"><h3>Уведомления</h3>${(state.me?.notifications||[]).map(n=>`<div class="row">${esc(n.message)}</div>`).join("")||'<div class="muted">Нет уведомлений</div>'}</div></div>`;
 }
 function activityContent(){
  const events=state.activity||[],now=new Date(),today=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()),day=86400000;
@@ -609,7 +656,12 @@ function render() {
   const balance = String(state.me?.balance.available || 0), balancePrefix = state.config.demo ? "TEST " : "";
   const shouldAnimate = pageShouldAnimate;
   pageShouldAnimate = false;
-  app.innerHTML=`<div class="shell reference-shell page-${esc(state.page)}"><header class="reference-top"><button class="reference-brand" data-action="nav" data-id="home" aria-label="MINION MARKET — на главную"><img class="reference-brand-logo" src="/minion-logo.webp" alt="" width="36" height="36"><span>Minion <span class="brand-market">Market</span></span></button><button class="reference-balance" data-action="wallet" aria-label="Баланс и кошелёк">${gramIcon()}<b data-balance-value="${esc(balance)}" data-balance-prefix="${balancePrefix}">${state.config.demo?balancePrefix+fmt(balance):walletLabel()}</b></button><button class="top-cart" data-action="cart" aria-label="Корзина">${icon("cart")}${state.cart.size?`<sup>${state.cart.size}</sup>`:""}</button></header>${["home","market","giveaways"].includes(state.page)?`<div class="reference-shortcuts">${[["market","market","Маркет"],["offers","offers","Офферы"],["giveaways","giveaways","Розыгрыши"]].map(([route,i,label])=>`<button class="${state.page===route?"active":""}" data-action="${route==="offers"?"open-offers":"nav"}" data-id="${route}" title="${label}" aria-label="${label}">${icon(i)}<span>${label}</span></button>`).join("")}</div>`:""}<div class="reference-status"><b>${state.config.demo?"TEST":"PREVIEW"}</b> · ${state.config.demo?"Тестовые подарки и средства":"Реальные сделки пока отключены"}</div><main class="page-content${shouldAnimate?" page-enter":""}" id="main-content">${page()}</main></div><nav class="nav reference-nav" aria-label="Основная навигация">${[["home","Маркет"],["inventory","Мои подарки"],["sales","Продажи"],["profile","Профиль"]].map(([n,label])=>`<button data-action="nav" data-id="${n}" class="${state.page===n?"active":""}" ${state.page===n?'aria-current="page"':""}>${icon(n)}<span>${label}</span></button>`).join("")}</nav>`;
+  const headerBalance = state.config.demo
+    ? `${gramIcon()}<b data-balance-value="${esc(balance)}" data-balance-prefix="${balancePrefix}">${balancePrefix+fmt(balance)}</b>`
+    : state.walletBalance
+      ? `<b>${fmt(state.walletBalance.balanceNano)} TON</b>`
+      : `${gramIcon()}<b>${walletLabel()}</b>`;
+  app.innerHTML=`<div class="shell reference-shell page-${esc(state.page)}"><header class="reference-top"><button class="reference-brand" data-action="nav" data-id="home" aria-label="MINION MARKET — на главную"><img class="reference-brand-logo" src="/minion-logo.webp" alt="" width="36" height="36"><span>Minion <span class="brand-market">Market</span></span></button><button class="reference-balance" data-action="wallet" aria-label="Баланс и кошелёк">${headerBalance}</button><button class="top-cart" data-action="cart" aria-label="Корзина">${icon("cart")}${state.cart.size?`<sup>${state.cart.size}</sup>`:""}</button></header>${["home","market","giveaways"].includes(state.page)?`<div class="reference-shortcuts">${[["market","market","Маркет"],["offers","offers","Офферы"],["giveaways","giveaways","Розыгрыши"]].map(([route,i,label])=>`<button class="${state.page===route?"active":""}" data-action="${route==="offers"?"open-offers":"nav"}" data-id="${route}" title="${label}" aria-label="${label}">${icon(i)}<span>${label}</span></button>`).join("")}</div>`:""}<div class="reference-status"><b>${state.config.demo?"TEST":"PREVIEW"}</b> · ${state.config.demo?"Тестовые подарки и средства":"Реальные сделки пока отключены"}</div><main class="page-content${shouldAnimate?" page-enter":""}" id="main-content">${page()}</main></div><nav class="nav reference-nav" aria-label="Основная навигация">${[["home","Маркет"],["inventory","Мои подарки"],["sales","Продажи"],["profile","Профиль"]].map(([n,label])=>`<button data-action="nav" data-id="${n}" class="${state.page===n?"active":""}" ${state.page===n?'aria-current="page"':""}>${icon(n)}<span>${label}</span></button>`).join("")}</nav>`;
 
   observeGiftMedia(app);
   syncInventorySelection();
@@ -747,7 +799,7 @@ async function connect() {
     if(proofListener){proofListener();proofListener=null;}
     await tonUI.connectionRestored;
     if(connection.connection&&tonUI.connected&&tonUI.wallet?.account?.address?.toLowerCase()===connection.connection.address&&tonUI.wallet?.account?.chain===connection.network&&connection.connection.network===connection.network){
-      state.walletConnection=connection.connection;render();walletResult("Кошелёк подтверждён · "+(connection.network==="-239"?"Mainnet":"Testnet")+" · "+connection.connection.address,true);
+      state.walletConnection=connection.connection;await refreshWalletBalance(true);render();walletResult("Кошелёк подтверждён · "+(connection.network==="-239"?"Mainnet":"Testnet")+" · "+connection.connection.address,true);
       return;
     }
     if(tonUI.connected)await tonUI.disconnect();
@@ -768,7 +820,7 @@ async function connect() {
           address:wallet.account.address,network:wallet.account.chain,public_key:wallet.account.publicKey,
           proof:{...item.proof,state_init:wallet.account.walletStateInit},
         })});
-        state.walletConnection=verified;render();walletResult("Подпись проверена сервером: "+verified.address,true);
+        state.walletConnection=verified;await refreshWalletBalance(true);render();walletResult("Подпись проверена сервером: "+verified.address,true);
       }catch(e){
         walletResult("Не удалось проверить подпись: "+e.message);
       }finally{connectingWallet=false;}
@@ -1255,8 +1307,12 @@ document.addEventListener("click", async (e) => {
         toast("Подарок передан");
         break;
       case "wallet": {
-        const w=state.walletConnection;
-        show("Кошелёк",`<div class="detail"><div class="wallet-summary"><b>${w?"Подключение подтверждено":"Кошелёк не подключён"}</b>${w?`<p class="muted">Сеть: ${w.network==="-239"?"Mainnet":w.network==="-3"?"Testnet":"Неизвестна"}</p><p class="wallet-address">${esc(w.address)}</p>${btn(icon("copy")+" Копировать адрес","wallet-copy")}`:""}</div><div class="trait-table"><div class="trait-row"><span>Внешний баланс</span><b>Не получен</b></div><div class="trait-row"><span>Торговый баланс</span><b>${state.config.demo?money(state.me?.balance.available||0):"Недоступен"}</b></div></div><p class="muted">Реальные депозиты и вывод отключены.</p>${w?btn("Отключить кошелёк","disconnect","","danger-action"):btn("Подключить кошелёк","connect","","accent")}${btn("История операций","history")}</div>`);
+        show("Кошелёк",walletDialogContent());
+        break;
+      }
+      case "wallet-refresh": {
+        await refreshWalletBalance(true);
+        show("Кошелёк",walletDialogContent());
         break;
       }
       case "wallet-copy":
@@ -1279,7 +1335,7 @@ document.addEventListener("click", async (e) => {
         if (tonUI) await tonUI.disconnect();
         if (!state.config.demo)
           await api("wallet/connection", { method: "DELETE" });
-        state.walletConnection=null;modal.close();render();
+        state.walletConnection=null;state.walletBalance=null;state.walletBalanceError="";modal.close();render();
         break;
       case "deposit-gift":
         show("Добавить подарок",`<div class="detail"><p>Вставьте ссылку на свой подарок Telegram. Маркет проверит его через Telegram API.</p><label>Ссылка<input id="gift-link" type="url" placeholder="https://t.me/nft/PlushPepe-123"></label>${btn("Добавить","personal-add","","accent")}<p class="muted">Импорт не переводит подарок на хранение и не разрешает реальные сделки.</p></div>`);
