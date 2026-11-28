@@ -91,3 +91,11 @@ Deployment configuration required for a live balance:
 - `TON_RPC_NETWORK`: `mainnet` or `testnet`, matching both the RPC endpoint and `TON_NETWORK`.
 - `TON_API_KEY`: deployment secret when the RPC provider requires it; never put it in the URL or source.
 - In TEST/demo mode the UI intentionally does not display a fabricated wallet balance. External wallet/provider verification has not been performed by CI.
+
+
+## Public collectible showcase and original pattern rendering (2026-11-29)
+- Added unauthenticated read-only `GET /api/v1/public/collectibles` for the verified Telegram unique-gift metadata catalog. It exposes only public catalog metadata/media URLs, never private personal gift references, ownership claims or sale availability.
+- The storefront now loads that public catalog before login, so original Telegram model media, animation and backdrop metadata are not hidden behind a session.
+- Replaced the hand-positioned 12-symbol backdrop approximation with a repeated alpha-mask tile sourced from the Telegram `UniqueGiftSymbol.sticker` thumbnail and tinted with the Telegram `symbol_color`; backdrop center/edge colors remain sourced from `UniqueGiftBackdropColors`.
+- Browser QA adds unauthenticated endpoint coverage and a clearly TEST-only Lottie/SVG fixture to verify that the repeated symbol mask and Lottie player actually render. This is not a live Telegram/iOS visual acceptance test.
+- Real TGS playback still depends on a configured Telegram Bot API token and an imported public `getUniqueGift` record with an animated model sticker; real Telegram client verification remains outstanding. No live finance, ownership credit or custody movement is enabled.
