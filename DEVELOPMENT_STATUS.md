@@ -128,3 +128,10 @@ Deployment configuration required for a live balance:
 - The round API also supplies authoritative server timestamps; the browser estimates server-clock offset so the live multiplier curve remains aligned despite client clock drift.
 - Added service/API tests for secret separation, reveal timing, nonce isolation, concurrency, user privacy, selected-gift sanitization, and invalid input; browser QA now exercises a real TEST round and client-side verification.
 - **Still TEST only:** no real collectible staking, cashout, prize, payout, asset movement, or custody. Do not enable until supported Telegram transfer/custody, atomic settlement, independent security audit, legal/platform review and operational reconciliation are complete. CI and screenshot review are pending.
+
+
+## Crash NFT thumbnail overflow fix (2026-11-29)
+- Fixed the selected Telegram gift preview in MINION CRASH: the preview wrapper now establishes a positioned, isolated containing block, so its absolutely positioned original backdrop/pattern cannot anchor to the viewport.
+- Constrained still images and TGS/Lottie/video layers to the 74px (60px narrow-screen) thumbnail while preserving contain scaling and the original Telegram background inside that tile.
+- Extended Chromium/WebKit browser QA to select a collectible and assert the backdrop rectangle matches the thumbnail instead of the full viewport; capture a dedicated selected-gift screenshot.
+- Verification is pending on this branch. This is a presentation-only correction; it does not change TEST asset semantics or enable wagering/custody.
