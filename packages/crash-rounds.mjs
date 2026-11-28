@@ -110,13 +110,6 @@ export class CrashRounds {
       );
       if (active) return dto(active);
 
-      const latest = await this.repo.get(
-        "SELECT started_at FROM crash_rounds WHERE user_id=? ORDER BY started_at DESC LIMIT 1",
-        userId,
-      );
-      if (latest && now - Number(latest.started_at) < 1200)
-        throw new Error("Подождите немного перед следующим раундом");
-
       await this.repo.run(
         "INSERT INTO crash_round_nonces(user_id,nonce) VALUES (?,0) ON CONFLICT(user_id) DO NOTHING",
         userId,
