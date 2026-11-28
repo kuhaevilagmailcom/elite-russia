@@ -99,3 +99,5 @@ Deployment configuration required for a live balance:
 - Replaced the hand-positioned 12-symbol backdrop approximation with a repeated alpha-mask tile sourced from the Telegram `UniqueGiftSymbol.sticker` thumbnail and tinted with the Telegram `symbol_color`; backdrop center/edge colors remain sourced from `UniqueGiftBackdropColors`.
 - Browser QA adds unauthenticated endpoint coverage and a clearly TEST-only Lottie/SVG fixture to verify that the repeated symbol mask and Lottie player actually render. This is not a live Telegram/iOS visual acceptance test.
 - Real TGS playback still depends on a configured Telegram Bot API token and an imported public `getUniqueGift` record with an animated model sticker; real Telegram client verification remains outstanding. No live finance, ownership credit or custody movement is enabled.
+
+- The browser fixture also asserts that the Lottie player is unpaused and advances frames, and saves a dedicated gift-media screenshot for Chromium and WebKit.
