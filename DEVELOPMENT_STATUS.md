@@ -101,3 +101,13 @@ Deployment configuration required for a live balance:
 - Real TGS playback still depends on a configured Telegram Bot API token and an imported public `getUniqueGift` record with an animated model sticker; real Telegram client verification remains outstanding. No live finance, ownership credit or custody movement is enabled.
 
 - The browser fixture also asserts that the Lottie player is unpaused and advances frames, and saves a dedicated gift-media screenshot for Chromium and WebKit.
+
+
+## MINION CRASH — Telegram Collectible Gifts (2026-11-29)
+
+- Added a versioned provably-fair crash outcome primitive for TEST rounds: SHA-256 pre-round commitment, HMAC-SHA256 outcome derivation, client seed + nonce, integer hundredths, a documented 1/101 instant-crash bucket, and a 100.00x cap.
+- Added public-round and reveal DTO helpers. The public DTO does not expose the server seed or crash point; reveal verification checks both the commitment and derived result.
+- Added deterministic tests for repeatability, nonce separation, tamper detection, public-secret separation and invalid inputs.
+- Added `docs/CRASH_NFT_DESIGN.md` defining the Telegram Collectible Gift identity/ownership/lock/settlement gates.
+- **TEST engine only:** no gift references are accepted, no assets are locked or transferred, and no stake/payout endpoint or UI is enabled. Telegram catalog metadata is not ownership proof. Live finance and custody remain disabled.
+- CI for this branch is pending. No claim of production fairness, real Telegram ownership verification, real-asset staking or legal approval is made.
