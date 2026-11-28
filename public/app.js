@@ -652,7 +652,7 @@ function crashContent() {
     '<section class="panel crash-fairness"><div class="row"><h3>Provably Fair</h3><span class="crash-test-tag">SHA-256 · HMAC</span></div><p>До старта сервер публикует SHA-256 commitment. После обвала раскрывает server seed. Браузер независимо пересчитывает HMAC и crash point.</p>'+proof+'</section>'+
     '<section class="panel crash-history"><div class="row"><h3>История раундов</h3><button data-action="crash-refresh" class="text-action">Обновить</button></div>'+history+'</section>';
 }
-let crashFrame=0,crashPollTimer=0,crashPolling=false;
+let crashFrame=0,crashPollTimer=0,crashPolling=false,crashPollInFlight=false;
 function stopCrashRuntime() {
   if(crashFrame)cancelAnimationFrame(crashFrame);
   if(crashPollTimer)clearInterval(crashPollTimer);
@@ -679,7 +679,8 @@ function startCrashRuntime(round) {
   };
   crashFrame=requestAnimationFrame(frame);crashPolling=true;
   crashPollTimer=setInterval(async()=>{
-    if(!crashPolling||state.page!=="crash")return;
+    if(!crashPolling||state.page!=="crash"||crashPollInFlight)return;
+    crashPollInFlight=true;
     try{
       const result=await api("crash/current");
       state.crashServerOffset=Number(result.serverNow||Date.now())-Date.now();
@@ -691,7 +692,7 @@ function startCrashRuntime(round) {
         state.crashHistory=(await api("crash/history")).items||[];
         render();
       }
-    }catch{}
+    }catch{}finally{crashPollInFlight=false;}
   },500);
 }
 async function verifyCrashRevealClient(reveal) {
