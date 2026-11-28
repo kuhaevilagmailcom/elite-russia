@@ -111,3 +111,10 @@ Deployment configuration required for a live balance:
 - Added `docs/CRASH_NFT_DESIGN.md` defining the Telegram Collectible Gift identity/ownership/lock/settlement gates.
 - **TEST engine only:** no gift references are accepted, no assets are locked or transferred, and no stake/payout endpoint or UI is enabled. Telegram catalog metadata is not ownership proof. Live finance and custody remain disabled.
 - CI for this branch is pending. No claim of production fairness, real Telegram ownership verification, real-asset staking or legal approval is made.
+
+
+## MINION CRASH — first visible game screen (2026-11-29)
+- Added a dedicated Crash route and bottom-navigation entry with a responsive dark/yellow game surface, animated rising multiplier graph, crash state and explicit TEST/no-stakes disclosure.
+- The interactive button starts a local visual preview only. It does not create a server round, accept or lock Telegram gifts, award value, or write a fake round history.
+- The page explains the existing commit/reveal verification primitive and clearly distinguishes it from this client-side animation. Telegram Collectible Gift selection and all real-asset staking remain disabled pending verified ownership, official transfer/custody path, atomic settlement, independent security and legal/platform review.
+- Automated CI and browser screenshots are pending; no visual acceptance is claimed yet.
