@@ -31,12 +31,14 @@ test("authenticated crash API starts TEST round and stores selected catalog gift
   const created=await call(route,{path:"/api/v1/crash/rounds",method:"POST",input:{clientSeed:"client-test-77",selectedGiftSlug:"FixtureGift-77"}});
   assert.equal(created.status,201);
   assert.equal(created.data.mode,"TEST");
+  assert.ok(Number.isSafeInteger(created.data.serverNow));
   assert.equal(created.data.assetUse,"DISPLAY_REFERENCE_ONLY");
   assert.equal(created.data.round.selectedGift.slug,"FixtureGift-77");
   assert.equal(created.data.round.status,"RUNNING");
   assert.equal("serverSeed" in created.data.round,false);
   const current=await call(route,{path:"/api/v1/crash/current"});
   assert.equal(current.data.round.id,created.data.round.id);
+  assert.ok(Number.isSafeInteger(current.data.serverNow));
   assert.equal(current.data.round.reveal,undefined);
   await repo.run("UPDATE crash_rounds SET ends_at=0 WHERE id=?",created.data.round.id);
   const completed=await call(route,{path:"/api/v1/crash/current"});
