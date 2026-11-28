@@ -131,7 +131,7 @@ export class CrashRounds {
         nonce + 1, userId,
       );
       const generated = createCrashRound({ clientSeed, nonce });
-      const duration = Math.max(900, Math.min(
+      const duration = Math.max(100, Math.min(
         MAX_ROUND_MS,
         Math.round(Math.log(generated.crashAtCents / 100) / ROUND_CURVE_RATE * 1000),
       ));
