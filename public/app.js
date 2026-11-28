@@ -26,7 +26,7 @@ const fmt = (v) => {
 };
 const state = {
   page: "home",
-  crashRound: null, crashHistory: [], crashGiftSlug: "",
+  crashRound: null, crashHistory: [], crashGiftSlug: "", crashProofId: null,
   crashClientSeed: [...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,"0")).join(""),
   crashVerified: new Set(),
   tab: "store",
@@ -635,11 +635,12 @@ function crashContent() {
   const choices=crashGiftChoices();
   if(state.crashGiftSlug&&!choices.some(g=>g.slug===state.crashGiftSlug))state.crashGiftSlug="";
   const selected=choices.find(g=>g.slug===state.crashGiftSlug),r=state.crashRound;
+  const proofRound=(state.crashHistory||[]).find(x=>x.id===state.crashProofId)||(r?.status==="CRASHED"?r:null);
   const running=r?.status==="RUNNING",crashed=r?.status==="CRASHED",v=crashed&&r.reveal?(r.reveal.crashAtCents/100).toFixed(2):"1.00";
   const options=choices.map(g=>'<option value="'+esc(g.slug)+'" '+(g.slug===state.crashGiftSlug?'selected':'')+'>'+esc(g.collection)+' #'+esc(g.number)+' · '+esc(g.model||"Gift")+'</option>').join("");
   const history=(state.crashHistory||[]).map(x=>'<article class="crash-history-row"><div><b>'+(x.status==="CRASHED"?(x.reveal.crashAtCents/100).toFixed(2)+"x":"В процессе")+'</b><small>'+new Date(x.startedAt).toLocaleString("ru")+'</small><small>'+(x.selectedGift?esc(x.selectedGift.collection)+" #"+x.selectedGift.number:"Без подарка")+'</small></div><div><code>'+esc(x.commitment.slice(0,16))+'…</code>'+(x.reveal?'<button data-action="crash-verify" data-id="'+esc(x.id)+'" class="text-action">'+(state.crashVerified.has(x.id)?"✓ Проверено":"Проверить")+'</button>':'')+'</div></article>').join("")||'<p class="muted">История пока пуста</p>';
   const selectedHtml=selected?'<div class="crash-selected-gift"><div class="crash-selected-art">'+giftMedia(selected)+'</div><b>'+esc(selected.collection)+' #'+esc(selected.number)+'</b><small>Визуальная ссылка · не блокируется</small></div>':'<p class="muted">'+(state.config.demo?"Публичный каталог Telegram пока пуст.":"Добавь подарок в «Мои подарки», чтобы выбрать его здесь.")+'</p>';
-  const proof=crashed&&r.reveal?'<div class="crash-proof"><span>Commitment</span><code>'+esc(r.reveal.commitment)+'</code><span>Server seed</span><code>'+esc(r.reveal.serverSeed)+'</code><span>Client seed / nonce</span><code>'+esc(r.reveal.clientSeed)+' / '+r.reveal.nonce+'</code><b>Crash point: '+v+'x</b><button data-action="crash-verify" data-id="'+esc(r.id)+'" class="accent">'+(state.crashVerified.has(r.id)?"Проверено в браузере":"Независимо проверить")+'</button></div>':'<p class="muted">Server seed скрыт до завершения раунда. После обвала браузер сможет проверить commitment и результат.</p>';
+  const proof=proofRound?.reveal?'<div class="crash-proof"><span>Раунд '+esc(proofRound.id)+'</span><span>Commitment</span><code>'+esc(proofRound.reveal.commitment)+'</code><span>Server seed</span><code>'+esc(proofRound.reveal.serverSeed)+'</code><span>Client seed / nonce</span><code>'+esc(proofRound.reveal.clientSeed)+' / '+proofRound.reveal.nonce+'</code><b>Crash point: '+(proofRound.reveal.crashAtCents/100).toFixed(2)+'x</b><button data-action="crash-verify" data-id="'+esc(proofRound.id)+'" class="accent">'+(state.crashVerified.has(proofRound.id)?"Проверено в браузере":"Независимо проверить")+'</button></div>':'<p class="muted">Выбери завершённый раунд в истории, чтобы раскрыть server seed и независимо проверить результат.</p>';
   return '<section class="crash-hero"><div class="crash-head"><div><span class="eyebrow">MINION ORIGINAL GAME</span><h1>CRASH</h1><p>Успей забрать множитель до обвала</p></div><span class="crash-test-tag">TEST · БЕЗ СТАВОК</span></div>'+
     '<div class="crash-stage '+(running?"is-running":crashed?"is-crashed":"")+'"><div class="crash-stage-top"><span>'+(running?"РАУНД ИДЁТ":crashed?"РАУНД ЗАВЕРШЁН":"ГОТОВ К ЗАПУСКУ")+'</span><span class="crash-live-dot"></span></div><strong class="crash-multiplier" id="crash-multiplier">'+v+'<small>x</small></strong><svg class="crash-chart" viewBox="0 0 640 250" aria-label="График множителя"><defs><linearGradient id="crash-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffd429" stop-opacity=".28"/><stop offset="1" stop-color="#ffd429" stop-opacity="0"/></linearGradient></defs><path class="crash-grid" d="M0 50H640M0 110H640M0 170H640M80 0V250M200 0V250M320 0V250M440 0V250M560 0V250"/><path id="crash-area" class="crash-area" d="M0 238L0 238Z"/><path id="crash-line" class="crash-line" d="M0 238L0 238"/><circle id="crash-point" cx="0" cy="238" r="7"/></svg><p class="crash-stage-caption">'+(running?"Раунд рассчитывается сервером":crashed?"Обвал зафиксирован сервером":"Запустите тестовый раунд")+'</p></div>'+
     '<section class="crash-bet-panel"><b>Выбери Telegram Collectible Gift</b><select id="crash-gift-select" '+(running?"disabled":"")+'><option value="">Без подарка</option>'+options+'</select>'+selectedHtml+
@@ -752,7 +753,17 @@ function render() {
   app.innerHTML=`<div class="shell reference-shell page-${esc(state.page)}"><header class="reference-top"><button class="reference-brand" data-action="nav" data-id="home" aria-label="MINION MARKET — на главную"><img class="reference-brand-logo" src="/minion-logo.webp" alt="" width="36" height="36"><span>Minion <span class="brand-market">Market</span></span></button><button class="reference-balance" data-action="wallet" aria-label="Баланс и кошелёк">${headerBalance}</button><button class="top-cart" data-action="cart" aria-label="Корзина">${icon("cart")}${state.cart.size?`<sup>${state.cart.size}</sup>`:""}</button></header>${["home","market","giveaways"].includes(state.page)?`<div class="reference-shortcuts">${[["market","market","Маркет"],["offers","offers","Офферы"],["giveaways","giveaways","Розыгрыши"]].map(([route,i,label])=>`<button class="${state.page===route?"active":""}" data-action="${route==="offers"?"open-offers":"nav"}" data-id="${route}" title="${label}" aria-label="${label}">${icon(i)}<span>${label}</span></button>`).join("")}</div>`:""}<div class="reference-status"><b>${state.config.demo?"TEST":"PREVIEW"}</b> · ${state.config.demo?"Тестовые подарки и средства":"Реальные сделки пока отключены"}</div><main class="page-content${shouldAnimate?" page-enter":""}" id="main-content">${page()}</main></div><nav class="nav reference-nav" aria-label="Основная навигация">${[["home","Маркет"],["inventory","Мои подарки"],["crash","Crash"],["sales","Продажи"],["profile","Профиль"]].map(([n,label])=>`<button data-action="nav" data-id="${n}" class="${state.page===n?"active":""}" ${state.page===n?'aria-current="page"':""}>${icon(n)}<span>${label}</span></button>`).join("")}</nav>`;
 
   observeGiftMedia(app);
-  if(state.page==="crash")startCrashRuntime(state.crashRound);else stopCrashRuntime();
+  if(state.page==="crash"){
+    if(state.crashRound?.status==="RUNNING")startCrashRuntime(state.crashRound);
+    else {
+      stopCrashRuntime();
+      if(state.crashRound?.status==="CRASHED"&&state.crashRound.reveal){
+        const m=state.crashRound.reveal.crashAtCents/100;
+        drawCrash(m,Math.min(.98,Math.log(m)/.42/15));
+        $(".crash-stage")?.classList.add("is-crashed");
+      }
+    }
+  } else stopCrashRuntime();
   $("#crash-gift-select")?.addEventListener("change",e=>{state.crashGiftSlug=e.target.value;render();});
   $("#crash-client-seed")?.addEventListener("input",e=>{state.crashClientSeed=e.target.value;});
   syncInventorySelection();
@@ -938,7 +949,7 @@ document.addEventListener("click", async (e) => {
         const clientSeed=$("#crash-client-seed")?.value.trim()||state.crashClientSeed;
         const selectedGiftSlug=$("#crash-gift-select")?.value||"";
         const result=await api("crash/rounds",{method:"POST",body:JSON.stringify({clientSeed,selectedGiftSlug})});
-        state.crashClientSeed=clientSeed;state.crashRound=result.round;
+        state.crashClientSeed=clientSeed;state.crashRound=result.round;state.crashProofId=null;
         state.crashHistory=(await api("crash/history")).items||[];
         render();break;
       }
@@ -955,7 +966,7 @@ document.addEventListener("click", async (e) => {
         if(!round?.reveal)throw Error("Seed ещё не раскрыт");
         const valid=await verifyCrashRevealClient(round.reveal);
         if(!valid)throw Error("Provably Fair: проверка не пройдена");
-        state.crashVerified.add(id);render();toast("Раунд независимо проверен в браузере");break;
+        state.crashProofId=id;state.crashVerified.add(id);render();toast("Раунд независимо проверен в браузере");break;
       }
       case "giveaway-new": {
         const gifts = (state.me?.inventory || []).filter(
