@@ -52,8 +52,10 @@ test("crash API rejects catalog slugs not in verified metadata", async () => {
 
 test("crash API rejects malformed client seeds and keeps history private by user", async () => {
   const {repo,route}=await setup();
-  const invalid=await call(route,{path:"/api/v1/crash/rounds",method:"POST",input:{clientSeed:"bad seed!"}});
-  assert.equal(invalid.status,500);
+  await assert.rejects(
+    () => call(route,{path:"/api/v1/crash/rounds",method:"POST",input:{clientSeed:"bad seed!"}}),
+    /Client seed/,
+  );
   await call(route,{path:"/api/v1/crash/rounds",method:"POST",input:{clientSeed:"valid-seed"}});
   const other=await route({
     path:"/api/v1/crash/history",method:"GET",u:{id:"another-user"},
