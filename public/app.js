@@ -171,6 +171,7 @@ async function reload() {
     try {
       const [current, history] = await Promise.all([api("crash/current"), api("crash/history")]);
       state.crashRound=current.round||null; state.crashHistory=history.items||[]; state.crashServerOffset=Number(current.serverNow||Date.now())-Date.now();
+      if(state.crashRound?.status==="CRASHED")state.crashProofId=state.crashRound.id;
     } catch { state.crashRound=null; state.crashHistory=[]; }
   }
   state.walletConnection=null;
@@ -635,7 +636,7 @@ function crashContent() {
   const choices=crashGiftChoices();
   if(state.crashGiftSlug&&!choices.some(g=>g.slug===state.crashGiftSlug))state.crashGiftSlug="";
   const selected=choices.find(g=>g.slug===state.crashGiftSlug),r=state.crashRound;
-  const proofRound=(state.crashHistory||[]).find(x=>x.id===state.crashProofId)||(r?.status==="CRASHED"?r:null);
+  const proofRound=(state.crashHistory||[]).find(x=>x.id===state.crashProofId)||(r?.status==="CRASHED"?r:null)||(!running?(state.crashHistory||[]).find(x=>x.status==="CRASHED"):null);
   const running=r?.status==="RUNNING",crashed=r?.status==="CRASHED",v=crashed&&r.reveal?(r.reveal.crashAtCents/100).toFixed(2):"1.00";
   const options=choices.map(g=>'<option value="'+esc(g.slug)+'" '+(g.slug===state.crashGiftSlug?'selected':'')+'>'+esc(g.collection)+' #'+esc(g.number)+' · '+esc(g.model||"Gift")+'</option>').join("");
   const history=(state.crashHistory||[]).map(x=>'<article class="crash-history-row"><div><b>'+(x.status==="CRASHED"?(x.reveal.crashAtCents/100).toFixed(2)+"x":"В процессе")+'</b><small>'+new Date(x.startedAt).toLocaleString("ru")+'</small><small>'+(x.selectedGift?esc(x.selectedGift.collection)+" #"+x.selectedGift.number:"Без подарка")+'</small></div><div><code>'+esc(x.commitment.slice(0,16))+'…</code>'+(x.reveal?'<button data-action="crash-verify" data-id="'+esc(x.id)+'" class="text-action">'+(state.crashVerified.has(x.id)?"✓ Проверено":"Проверить")+'</button>':'')+'</div></article>').join("")||'<p class="muted">История пока пуста</p>';
@@ -686,6 +687,7 @@ function startCrashRuntime(round) {
         crashPolling=false;clearInterval(crashPollTimer);crashPollTimer=0;
         if(crashFrame)cancelAnimationFrame(crashFrame);crashFrame=0;
         state.crashRound=result.round||null;
+        if(state.crashRound?.status==="CRASHED")state.crashProofId=state.crashRound.id;
         state.crashHistory=(await api("crash/history")).items||[];
         render();
       }
@@ -960,7 +962,9 @@ document.addEventListener("click", async (e) => {
       }
       case "crash-refresh": {
         const [current,history]=await Promise.all([api("crash/current"),api("crash/history")]);
-        state.crashRound=current.round||null;state.crashHistory=history.items||[];state.crashServerOffset=Number(current.serverNow||Date.now())-Date.now();render();break;
+        state.crashRound=current.round||null;state.crashHistory=history.items||[];state.crashServerOffset=Number(current.serverNow||Date.now())-Date.now();
+        if(state.crashRound?.status==="CRASHED")state.crashProofId=state.crashRound.id;
+        render();break;
       }
       case "crash-verify": {
         const round=state.crashHistory.find(x=>x.id===id)||state.crashRound;
