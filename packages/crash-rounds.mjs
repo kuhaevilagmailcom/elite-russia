@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
   createCrashRound,
-  publicCrashRound,
   revealCrashRound,
   verifyCrashReveal,
 } from "./crash-provably-fair.mjs";
