@@ -78,7 +78,7 @@ export async function beta2Routes(repo, env, demo) {
       });
       return true;
     }
-    const crashRoundMatch = path.match(/^\\/api\\/v1\\/crash\\/rounds\\/([A-Za-z0-9-]+)$/);
+    const crashRoundMatch = path.match(/^\/api\/v1\/crash\/rounds\/([A-Za-z0-9-]+)$/);
     if (crashRoundMatch && method === "GET") {
       const round = await crash.get(u.id, crashRoundMatch[1]);
       if (!round) json(r, 404, { error: "Раунд не найден" });
