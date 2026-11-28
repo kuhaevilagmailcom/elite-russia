@@ -26,7 +26,6 @@ const fmt = (v) => {
 };
 const state = {
   page: "home",
-  crashDemo: { status: "idle", multiplier: 1, crashAt: 0, startedAt: 0, raf: 0 },
   crashRound: null, crashHistory: [], crashGiftSlug: "",
   crashClientSeed: [...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,"0")).join(""),
   crashVerified: new Set(),
@@ -754,7 +753,7 @@ function render() {
 
   observeGiftMedia(app);
   if(state.page==="crash")startCrashRuntime(state.crashRound);else stopCrashRuntime();
-  $("#crash-gift-select")?.addEventListener("change",e=>{state.crashGiftSlug=e.target.value;});
+  $("#crash-gift-select")?.addEventListener("change",e=>{state.crashGiftSlug=e.target.value;render();});
   $("#crash-client-seed")?.addEventListener("input",e=>{state.crashClientSeed=e.target.value;});
   syncInventorySelection();
   animateBalance(previousBalance);
