@@ -37,8 +37,16 @@ test("authenticated crash API starts TEST round and stores selected catalog gift
   assert.equal("serverSeed" in created.data.round,false);
   const current=await call(route,{path:"/api/v1/crash/current"});
   assert.equal(current.data.round.id,created.data.round.id);
+  assert.equal(current.data.round.reveal,undefined);
+  await repo.run("UPDATE crash_rounds SET ends_at=0 WHERE id=?",created.data.round.id);
+  const completed=await call(route,{path:"/api/v1/crash/current"});
+  assert.equal(completed.data.round.status,"CRASHED");
+  assert.ok(completed.data.round.reveal.serverSeed);
+  const proof=await call(route,{path:"/api/v1/crash/verify",method:"POST",input:{reveal:completed.data.round.reveal}});
+  assert.equal(proof.data.valid,true);
   const history=await call(route,{path:"/api/v1/crash/history"});
   assert.equal(history.data.items.length,1);
+  assert.equal(history.data.items[0].status,"CRASHED");
   await repo.close();
 });
 
