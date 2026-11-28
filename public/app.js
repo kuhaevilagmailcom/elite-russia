@@ -27,6 +27,9 @@ const fmt = (v) => {
 const state = {
   page: "home",
   crashDemo: { status: "idle", multiplier: 1, crashAt: 0, startedAt: 0, raf: 0 },
+  crashRound: null, crashHistory: [], crashGiftSlug: "",
+  crashClientSeed: [...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,"0")).join(""),
+  crashVerified: new Set(),
   tab: "store",
   query: "",
   collection: "",
@@ -164,6 +167,12 @@ async function reload() {
         try{await api("personal-gifts/refresh-media",{method:"POST",body:"{}"});state.personalGifts=(await api("personal-gifts")).items||[];}catch{}
       }
     } catch { /* leave empty */ }
+  }
+  if(state.token) {
+    try {
+      const [current, history] = await Promise.all([api("crash/current"), api("crash/history")]);
+      state.crashRound=current.round||null; state.crashHistory=history.items||[];
+    } catch { state.crashRound=null; state.crashHistory=[]; }
   }
   state.walletConnection=null;
   state.walletBalance=null;
@@ -620,64 +629,80 @@ function activityContent(){
  const types={listed:"Выставлен",sold:"Продан",price_changed:"Цена изменена",delisted:"Снят"};
  return `<div class="hero"><div><h1>Статистика</h1><div class="muted">Последние операции маркета</div></div>${btn("Обновить","refresh")}</div><section class="panel activity-chart"><div class="muted">Продажи в доступной истории · 7 дней UTC</div><strong class="activity-total">${total}</strong><div class="activity-bars" role="group" aria-label="Продажи по дням">${days.map(d=>`<div class="activity-day" aria-label="${esc(label(d))}: ${d.count}"><b>${d.count}</b><div class="activity-track"><span style="height:${d.count/max*100}%"></span></div><small>${esc(label(d))}</small></div>`).join("")}</div><p class="muted">Только полученные события, не полный оборот рынка. ${state.config.demo?"TEST · тестовые данные.":""}</p></section><div class="tabs activity-tabs">${[["all","Все"],["sold","Продажи"],["listed","Листинги"]].map(([id,n])=>`<button data-action="activity-filter" data-id="${id}" aria-pressed="${filter===id}" class="${filter===id?"active":""}">${n}</button>`).join("")}</div><div class="panel">${visible.map(a=>`<div class="row"><div><b>${esc(a.collection)} #${esc(a.number)}</b><div class="muted">${types[a.type]||esc(a.type)} · ${new Date(Number(a.created)).toLocaleString("ru")}</div></div><b>${money(a.price)}</b></div>`).join("")||empty("Нет операций")}</div>`;
 }
+function crashGiftChoices() {
+  return state.config.demo ? (state.collectibles||[]) : (state.personalGifts||[]).filter(g=>g.status==="observed");
+}
 function crashContent() {
-  const d=state.crashDemo;
-  const running=d.status==="running", crashed=d.status==="crashed";
-  const multiplier=(Number(d.multiplier)||1).toFixed(2);
-  return `<section class="crash-hero">
-    <div class="crash-head"><div><span class="eyebrow">MINION ORIGINAL GAME</span><h1>CRASH</h1><p>Забери множитель до обвала графика</p></div><span class="crash-test-tag">TEST · БЕЗ СТАВОК</span></div>
-    <div class="crash-stage ${running?"is-running":crashed?"is-crashed":""}" aria-live="polite">
-      <div class="crash-stage-top"><span>${running?"РАУНД ИДЁТ":crashed?"РАУНД ЗАВЕРШЁН":"ГОТОВ К ЗАПУСКУ"}</span><span class="crash-live-dot"></span></div>
-      <strong class="crash-multiplier" id="crash-multiplier">${multiplier}<small>x</small></strong>
-      <svg class="crash-chart" viewBox="0 0 640 250" role="img" aria-label="Демонстрационный график роста множителя"><defs><linearGradient id="crash-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffd429" stop-opacity=".28"/><stop offset="1" stop-color="#ffd429" stop-opacity="0"/></linearGradient></defs><path class="crash-grid" d="M0 50H640M0 110H640M0 170H640M80 0V250M200 0V250M320 0V250M440 0V250M560 0V250"/><path id="crash-area" class="crash-area" d="M0 238L0 238Z"/><path id="crash-line" class="crash-line" d="M0 238L0 238"/><circle id="crash-point" cx="0" cy="238" r="7"/></svg>
-      <p class="crash-stage-caption" id="crash-caption">${crashed?"Обвал демонстрационного раунда":running?"Наблюдайте за ростом множителя":"Запустите визуальную демонстрацию"}</p>
-    </div>
-    <div class="crash-controls">
-      <div class="crash-control-note"><b>Только визуальный режим</b><span>Здесь нет ставок, выигрышей, депозитов или перемещения Telegram-подарков.</span></div>
-      ${running?btn("Остановить просмотр","crash-stop","","danger-action"):btn(crashed?"Повторить демонстрацию":"Запустить демонстрацию","crash-start","","accent")}
-    </div>
-  </section>
-  <section class="crash-info-grid"><article class="crash-info-card"><span>Подарки для ставок</span><b>Отключено</b><small>Telegram Collectible Gifts</small></article><article class="crash-info-card"><span>Справедливость</span><b>Проверяемое ядро</b><small>Commit / reveal · версия 1</small></article></section>
-  <section class="panel crash-fairness"><div class="row"><h3>Как проверяется раунд</h3><span class="crash-test-tag">PROVABLY FAIR</span></div><ol><li>До раунда публикуется SHA-256 commitment серверного seed.</li><li>Результат вычисляется из HMAC-SHA256, client seed и nonce.</li><li>После завершения seed раскрывается и результат можно перепроверить.</li></ol><p class="muted">Математическое ядро уже находится в main. Этот экран пока показывает только локальную анимацию и не запускает серверные ставки.</p></section>`;
+  const choices=crashGiftChoices();
+  if(state.crashGiftSlug&&!choices.some(g=>g.slug===state.crashGiftSlug))state.crashGiftSlug="";
+  const selected=choices.find(g=>g.slug===state.crashGiftSlug),r=state.crashRound;
+  const running=r?.status==="RUNNING",crashed=r?.status==="CRASHED",v=crashed&&r.reveal?(r.reveal.crashAtCents/100).toFixed(2):"1.00";
+  const options=choices.map(g=>'<option value="'+esc(g.slug)+'" '+(g.slug===state.crashGiftSlug?'selected':'')+'>'+esc(g.collection)+' #'+esc(g.number)+' · '+esc(g.model||"Gift")+'</option>').join("");
+  const history=(state.crashHistory||[]).map(x=>'<article class="crash-history-row"><div><b>'+(x.status==="CRASHED"?(x.reveal.crashAtCents/100).toFixed(2)+"x":"В процессе")+'</b><small>'+new Date(x.startedAt).toLocaleString("ru")+'</small><small>'+(x.selectedGift?esc(x.selectedGift.collection)+" #"+x.selectedGift.number:"Без подарка")+'</small></div><div><code>'+esc(x.commitment.slice(0,16))+'…</code>'+(x.reveal?'<button data-action="crash-verify" data-id="'+esc(x.id)+'" class="text-action">'+(state.crashVerified.has(x.id)?"✓ Проверено":"Проверить")+'</button>':'')+'</div></article>').join("")||'<p class="muted">История пока пуста</p>';
+  const selectedHtml=selected?'<div class="crash-selected-gift"><div class="crash-selected-art">'+giftMedia(selected)+'</div><b>'+esc(selected.collection)+' #'+esc(selected.number)+'</b><small>Визуальная ссылка · не блокируется</small></div>':'<p class="muted">'+(state.config.demo?"Публичный каталог Telegram пока пуст.":"Добавь подарок в «Мои подарки», чтобы выбрать его здесь.")+'</p>';
+  const proof=crashed&&r.reveal?'<div class="crash-proof"><span>Commitment</span><code>'+esc(r.reveal.commitment)+'</code><span>Server seed</span><code>'+esc(r.reveal.serverSeed)+'</code><span>Client seed / nonce</span><code>'+esc(r.reveal.clientSeed)+' / '+r.reveal.nonce+'</code><b>Crash point: '+v+'x</b><button data-action="crash-verify" data-id="'+esc(r.id)+'" class="accent">'+(state.crashVerified.has(r.id)?"Проверено в браузере":"Независимо проверить")+'</button></div>':'<p class="muted">Server seed скрыт до завершения раунда. После обвала браузер сможет проверить commitment и результат.</p>';
+  return '<section class="crash-hero"><div class="crash-head"><div><span class="eyebrow">MINION ORIGINAL GAME</span><h1>CRASH</h1><p>Успей забрать множитель до обвала</p></div><span class="crash-test-tag">TEST · БЕЗ СТАВОК</span></div>'+
+    '<div class="crash-stage '+(running?"is-running":crashed?"is-crashed":"")+'"><div class="crash-stage-top"><span>'+(running?"РАУНД ИДЁТ":crashed?"РАУНД ЗАВЕРШЁН":"ГОТОВ К ЗАПУСКУ")+'</span><span class="crash-live-dot"></span></div><strong class="crash-multiplier" id="crash-multiplier">'+v+'<small>x</small></strong><svg class="crash-chart" viewBox="0 0 640 250" aria-label="График множителя"><defs><linearGradient id="crash-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffd429" stop-opacity=".28"/><stop offset="1" stop-color="#ffd429" stop-opacity="0"/></linearGradient></defs><path class="crash-grid" d="M0 50H640M0 110H640M0 170H640M80 0V250M200 0V250M320 0V250M440 0V250M560 0V250"/><path id="crash-area" class="crash-area" d="M0 238L0 238Z"/><path id="crash-line" class="crash-line" d="M0 238L0 238"/><circle id="crash-point" cx="0" cy="238" r="7"/></svg><p class="crash-stage-caption">'+(running?"Раунд рассчитывается сервером":crashed?"Обвал зафиксирован сервером":"Запустите тестовый раунд")+'</p></div>'+
+    '<section class="crash-bet-panel"><b>Выбери Telegram Collectible Gift</b><select id="crash-gift-select" '+(running?"disabled":"")+'><option value="">Без подарка</option>'+options+'</select>'+selectedHtml+
+    '<label class="crash-select-label" for="crash-client-seed">Client seed</label><div class="crash-seed-row"><input id="crash-client-seed" maxlength="64" value="'+esc(state.crashClientSeed)+'" '+(running?"disabled":"")+'><button class="icon-button" data-action="crash-seed" '+(running?"disabled":"")+'>'+icon("refresh")+'</button></div>'+
+    '<p class="crash-control-note"><b>Только TEST</b><span>Подарок сохраняется в истории как визуальная ссылка. Он не блокируется, не переводится и не используется как ставка. Реальные ставки и выплаты отключены.</span></p>'+
+    (running?'<button class="accent" disabled>Раунд идёт на сервере…</button>':btn(crashed?"Следующий раунд":"Запустить Crash","crash-start","","accent"))+'</section></section>'+
+    '<section class="crash-info-grid"><article class="crash-info-card"><span>Алгоритм</span><b>HMAC-SHA256</b><small>Protocol v1 · 1/101 instant crash</small></article><article class="crash-info-card"><span>Раундов</span><b>'+(state.crashHistory||[]).length+'</b><small>Личная история TEST</small></article></section>'+
+    '<section class="panel crash-fairness"><div class="row"><h3>Provably Fair</h3><span class="crash-test-tag">SHA-256 · HMAC</span></div><p>До старта сервер публикует SHA-256 commitment. После обвала раскрывает server seed. Браузер независимо пересчитывает HMAC и crash point.</p>'+proof+'</section>'+
+    '<section class="panel crash-history"><div class="row"><h3>История раундов</h3><button data-action="crash-refresh" class="text-action">Обновить</button></div>'+history+'</section>';
 }
-let crashFrame=0;
-function stopCrashPreview() {
+let crashFrame=0,crashPollTimer=0,crashPolling=false;
+function stopCrashRuntime() {
   if(crashFrame)cancelAnimationFrame(crashFrame);
-  crashFrame=0;
+  if(crashPollTimer)clearInterval(crashPollTimer);
+  crashFrame=0;crashPollTimer=0;crashPolling=false;
 }
-function startCrashPreview() {
-  stopCrashPreview();
-  const bytes=new Uint32Array(1);
-  crypto.getRandomValues(bytes);
-  const crashAt=1.35+(bytes[0]/0xffffffff)*3.65;
-  const d=state.crashDemo;
-  d.status="running";d.multiplier=1;d.crashAt=crashAt;d.startedAt=performance.now();
-  render();
-  if(reducedMotion()) {
-    d.multiplier=crashAt;d.status="crashed";render();return;
-  }
-  const line=$("#crash-line"),area=$("#crash-area"),point=$("#crash-point"),value=$("#crash-multiplier"),caption=$("#crash-caption");
-  const frame=(now)=>{
-    if(d.status!=="running")return;
-    const elapsed=(now-d.startedAt)/1000;
-    const x=Math.min(620,elapsed*92);
-    const m=Math.exp(elapsed*.42);
-    const y=238-Math.min(210,Math.log(Math.max(1,m)) / Math.log(crashAt)*210);
-    d.multiplier=Math.min(m,crashAt);
-    const path=`M0 238 Q${Math.max(1,x*.42)} ${Math.max(20,238-(238-y)*.12)} ${x} ${y}`;
-    line.setAttribute("d",path);
-    area.setAttribute("d",path+` L${x} 250 L0 250Z`);
-    point.setAttribute("cx",x);point.setAttribute("cy",y);
-    value.innerHTML=d.multiplier.toFixed(2)+"<small>x</small>";
-    if(m>=crashAt||x>=620){
-      d.multiplier=crashAt;d.status="crashed";value.innerHTML=crashAt.toFixed(2)+"<small>x</small>";
-      caption.textContent="Демо-раунд завершился обвалом · активы не затрагивались";
-      document.querySelector(".crash-stage")?.classList.add("is-crashed");
-      return;
-    }
+function drawCrash(multiplier,progress) {
+  const line=$("#crash-line"),area=$("#crash-area"),point=$("#crash-point"),value=$("#crash-multiplier");
+  if(!line||!area||!point||!value)return;
+  const x=Math.max(0,Math.min(620,progress*620));
+  const y=238-Math.min(210,Math.log(Math.max(1,multiplier))/Math.log(20)*210);
+  const path="M0 238 Q"+Math.max(1,x*.42)+" "+Math.max(20,238-(238-y)*.12)+" "+x+" "+y;
+  line.setAttribute("d",path);area.setAttribute("d",path+" L"+x+" 250 L0 250Z");
+  point.setAttribute("cx",x);point.setAttribute("cy",y);
+  value.innerHTML=multiplier.toFixed(2)+"<small>x</small>";
+}
+function startCrashRuntime(round) {
+  stopCrashRuntime(); if(!round||round.status!=="RUNNING")return;
+  const id=round.id,started=Number(round.startedAt),rate=.42;
+  const frame=()=>{
+    if(state.page!=="crash"||state.crashRound?.id!==id||state.crashRound?.status!=="RUNNING")return;
+    const elapsed=Math.max(0,(Date.now()-started)/1000);
+    drawCrash(Math.exp(elapsed*rate),Math.min(.98,elapsed/15));
     crashFrame=requestAnimationFrame(frame);
   };
-  crashFrame=requestAnimationFrame(frame);
+  crashFrame=requestAnimationFrame(frame);crashPolling=true;
+  crashPollTimer=setInterval(async()=>{
+    if(!crashPolling||state.page!=="crash")return;
+    try{
+      const result=await api("crash/current");
+      if(result.round?.id!==id||result.round?.status==="CRASHED"){
+        crashPolling=false;clearInterval(crashPollTimer);crashPollTimer=0;
+        if(crashFrame)cancelAnimationFrame(crashFrame);crashFrame=0;
+        state.crashRound=result.round||null;
+        state.crashHistory=(await api("crash/history")).items||[];
+        render();
+      }
+    }catch{}
+  },500);
+}
+async function verifyCrashRevealClient(reveal) {
+  if(!reveal||reveal.version!==1||typeof reveal.serverSeed!=="string"||typeof reveal.clientSeed!=="string"||!Number.isSafeInteger(reveal.nonce)||!Number.isSafeInteger(reveal.crashAtCents))return false;
+  const enc=new TextEncoder(),seed=enc.encode(reveal.serverSeed);
+  const hash=await crypto.subtle.digest("SHA-256",seed);
+  const commitment=[...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,"0")).join("");
+  if(commitment!==reveal.commitment)return false;
+  const key=await crypto.subtle.importKey("raw",seed,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const digest=new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(reveal.clientSeed+":"+reveal.nonce)));
+  const hex=[...digest].map(x=>x.toString(16).padStart(2,"0")).join("");
+  const h=BigInt("0x"+hex.slice(0,13)),space=1n<<52n;
+  const cents=h%101n===0n?100:Number((100n*space-h)/(space-h));
+  return Math.max(100,Math.min(10000,cents))===reveal.crashAtCents;
 }
 function page() {
   if (state.page === 'home') return homeContent();
