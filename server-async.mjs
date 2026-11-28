@@ -318,6 +318,38 @@ const server = http.createServer(async (q, r) => {
       });
       return r.end(media.body);
     }
+    // Public showcase metadata is separate from per-user gift references.
+    // These records are verified Telegram getUniqueGift responses, not sale listings.
+    if (method === "GET" && path === "/api/v1/public/collectibles") {
+      const rows = await market.all(
+        "SELECT payload FROM collectible_catalog ORDER BY checked DESC LIMIT 200",
+      );
+      const items = rows.map(({ payload }) => {
+        const item = JSON.parse(payload);
+        const previewFile = item.modelPreviewFile ??
+          (!item.modelAnimationFile && !item.modelVideoFile ? item.modelFile : null);
+        const {
+          modelFile, modelPreviewFile, modelAnimationFile, modelVideoFile,
+          symbolFile, ...publicItem
+        } = item;
+        return {
+          ...publicItem,
+          modelMediaUrl: previewFile
+            ? `/api/v1/media/telegram/${encodeURIComponent(previewFile)}`
+            : null,
+          modelAnimationUrl: modelAnimationFile
+            ? `/api/v1/media/telegram/${encodeURIComponent(modelAnimationFile)}`
+            : null,
+          modelVideoUrl: modelVideoFile
+            ? `/api/v1/media/telegram/${encodeURIComponent(modelVideoFile)}`
+            : null,
+        };
+      });
+      return json(r, 200, {
+        items,
+        source: "Telegram metadata; not listed assets",
+      });
+    }
     if (
       ["/api/v1/auth", "/api/v1/auth/telegram"].includes(path) &&
       method === "POST"
