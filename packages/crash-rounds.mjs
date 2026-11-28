@@ -42,7 +42,6 @@ function dto(row) {
     nonce: Number(row.nonce),
     commitment: row.commitment,
     startedAt: Number(row.started_at),
-    endsAt: Number(row.ends_at),
     endedAt: row.ended_at == null ? null : Number(row.ended_at),
     selectedGift: row.selected_gift_snapshot ? JSON.parse(row.selected_gift_snapshot) : null,
   };
