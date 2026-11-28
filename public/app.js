@@ -26,7 +26,7 @@ const fmt = (v) => {
 };
 const state = {
   page: "home",
-  crashRound: null, crashHistory: [], crashGiftSlug: "", crashProofId: null,
+  crashRound: null, crashHistory: [], crashGiftSlug: "", crashProofId: null, crashServerOffset: 0,
   crashClientSeed: [...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,"0")).join(""),
   crashVerified: new Set(),
   tab: "store",
@@ -170,7 +170,7 @@ async function reload() {
   if(state.token) {
     try {
       const [current, history] = await Promise.all([api("crash/current"), api("crash/history")]);
-      state.crashRound=current.round||null; state.crashHistory=history.items||[];
+      state.crashRound=current.round||null; state.crashHistory=history.items||[]; state.crashServerOffset=Number(current.serverNow||Date.now())-Date.now();
     } catch { state.crashRound=null; state.crashHistory=[]; }
   }
   state.walletConnection=null;
@@ -672,7 +672,7 @@ function startCrashRuntime(round) {
   const id=round.id,started=Number(round.startedAt),rate=.42;
   const frame=()=>{
     if(state.page!=="crash"||state.crashRound?.id!==id||state.crashRound?.status!=="RUNNING")return;
-    const elapsed=Math.max(0,(Date.now()-started)/1000);
+    const elapsed=Math.max(0,(Date.now()+state.crashServerOffset-started)/1000);
     drawCrash(Math.exp(elapsed*rate),Math.min(.98,elapsed/11));
     crashFrame=requestAnimationFrame(frame);
   };
@@ -681,6 +681,7 @@ function startCrashRuntime(round) {
     if(!crashPolling||state.page!=="crash")return;
     try{
       const result=await api("crash/current");
+      state.crashServerOffset=Number(result.serverNow||Date.now())-Date.now();
       if(result.round?.id!==id||result.round?.status==="CRASHED"){
         crashPolling=false;clearInterval(crashPollTimer);crashPollTimer=0;
         if(crashFrame)cancelAnimationFrame(crashFrame);crashFrame=0;
@@ -949,7 +950,7 @@ document.addEventListener("click", async (e) => {
         const clientSeed=$("#crash-client-seed")?.value.trim()||state.crashClientSeed;
         const selectedGiftSlug=$("#crash-gift-select")?.value||"";
         const result=await api("crash/rounds",{method:"POST",body:JSON.stringify({clientSeed,selectedGiftSlug})});
-        state.crashClientSeed=clientSeed;state.crashRound=result.round;state.crashProofId=null;
+        state.crashClientSeed=clientSeed;state.crashRound=result.round;state.crashProofId=null;state.crashServerOffset=Number(result.serverNow||Date.now())-Date.now();
         state.crashHistory=(await api("crash/history")).items||[];
         render();break;
       }
@@ -959,7 +960,7 @@ document.addEventListener("click", async (e) => {
       }
       case "crash-refresh": {
         const [current,history]=await Promise.all([api("crash/current"),api("crash/history")]);
-        state.crashRound=current.round||null;state.crashHistory=history.items||[];render();break;
+        state.crashRound=current.round||null;state.crashHistory=history.items||[];state.crashServerOffset=Number(current.serverNow||Date.now())-Date.now();render();break;
       }
       case "crash-verify": {
         const round=state.crashHistory.find(x=>x.id===id)||state.crashRound;
