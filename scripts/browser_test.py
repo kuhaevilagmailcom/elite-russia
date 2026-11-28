@@ -78,8 +78,13 @@ with sync_playwright() as p:
             animation=qa_gift.locator('.gift-media-lottie')
             animation.wait_for()
             animation.wait_for(state='visible')
-            page.wait_for_function("""()=>{const e=document.querySelector('[data-gift-slug="QA-Public-Animated-42"] .gift-media-lottie');return e?.classList.contains('playing')&&e.querySelector('svg')}""",timeout=10000)
+            page.wait_for_function("""()=>{const e=document.querySelector('[data-gift-slug="QA-Public-Animated-42"] .gift-media-lottie');const player=e&&lottieInstances.get(e)?.player;return e?.classList.contains('playing')&&e.querySelector('svg')&&player&&!player.isPaused}""",timeout=10000)
             assert qa_gift.locator('.gift-media-lottie svg').count()==1
+            frame_before=animation.evaluate('(e)=>lottieInstances.get(e).player.currentFrame')
+            page.wait_for_timeout(140)
+            frame_after=animation.evaluate('(e)=>lottieInstances.get(e).player.currentFrame')
+            assert frame_after!=frame_before, f'Lottie frame did not advance: {frame_before} -> {frame_after}'
+            page.screenshot(path=OUT/'gift-media-fixture-390.png',full_page=True)
             page.evaluate("()=>{state.collectibles=window.qaCollectibles;render()}")
             page.locator('.home-actions [data-action="deposit-gift"]').click()
             page.locator('dialog[open] #gift-link').wait_for()
