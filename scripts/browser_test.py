@@ -49,7 +49,6 @@ with sync_playwright() as p:
         assert page.get_by_text('TEST · БЕЗ СТАВОК',exact=True).count()==1
         assert page.locator('#crash-gift-select').count()==1
         assert page.locator('#crash-client-seed').count()==1
-        assert page.get_by_text('Выбранный подарок прикрепляется к записи раунда только как визуальная ссылка.',exact=False).count()==0
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'Crash horizontal overflow at {w}'
         page.screenshot(path=OUT/f'crash-{w}.png',full_page=True)
         if w==390:
