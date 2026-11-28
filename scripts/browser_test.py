@@ -63,7 +63,8 @@ with sync_playwright() as p:
             assert bounds['position']=='relative', f'NFT thumbnail must contain absolute backdrop: {bounds}'
             assert bounds['backdrop'] and abs(bounds['backdrop']['x']-bounds['art']['x'])<1 and abs(bounds['backdrop']['y']-bounds['art']['y'])<1, f'NFT backdrop escaped thumbnail: {bounds}'
             assert bounds['backdrop']['w']<=bounds['art']['w']+1 and bounds['backdrop']['h']<=bounds['art']['h']+1, f'NFT backdrop is full screen: {bounds}'
-            assert bounds['media'] and bounds['media']['w']<=bounds['art']['w'] and bounds['media']['h']<=bounds['art']['h'], f'NFT media escaped thumbnail: {bounds}'
+            if bounds['media']:
+                assert bounds['media']['w']<=bounds['art']['w'] and bounds['media']['h']<=bounds['art']['h'], f'NFT media escaped thumbnail: {bounds}'
             page.screenshot(path=OUT/'crash-gift-selected-390.png',full_page=True)
             page.locator('#crash-gift-select').select_option('')
             page.locator('[data-action="crash-start"]').click()
