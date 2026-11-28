@@ -55,6 +55,17 @@ with sync_playwright() as p:
             page.evaluate("""()=>{state.collectibles=[{slug:'FixtureGift-77',collection:'Fixture Gift',number:77,model:'Blue'}];render()}""")
             page.locator('#crash-gift-select').select_option('FixtureGift-77')
             assert page.locator('.crash-selected-gift').count()==1
+            bounds=page.locator('.crash-selected-art').evaluate("""e=>{
+              const a=e.getBoundingClientRect(),bg=e.querySelector('.gift-original-backdrop'),m=e.querySelector('.gift-media-still');
+              const b=bg?.getBoundingClientRect(),r=m?.getBoundingClientRect();
+              return {position:getComputedStyle(e).position,art:{x:a.x,y:a.y,w:a.width,h:a.height},backdrop:b&&{x:b.x,y:b.y,w:b.width,h:b.height},media:r&&{x:r.x,y:r.y,w:r.width,h:r.height}};
+            }""")
+            assert bounds['position']=='relative', f'NFT thumbnail must contain absolute backdrop: {bounds}'
+            assert bounds['backdrop'] and abs(bounds['backdrop']['x']-bounds['art']['x'])<1 and abs(bounds['backdrop']['y']-bounds['art']['y'])<1, f'NFT backdrop escaped thumbnail: {bounds}'
+            assert bounds['backdrop']['w']<=bounds['art']['w']+1 and bounds['backdrop']['h']<=bounds['art']['h']+1, f'NFT backdrop is full screen: {bounds}'
+            if bounds['media']:
+                assert bounds['media']['w']<=bounds['art']['w'] and bounds['media']['h']<=bounds['art']['h'], f'NFT media escaped thumbnail: {bounds}'
+            page.screenshot(path=OUT/'crash-gift-selected-390.png',full_page=True)
             page.locator('#crash-gift-select').select_option('')
             page.locator('[data-action="crash-start"]').click()
             page.wait_for_function("()=>state.crashRound?.status==='CRASHED'",timeout=18000)
