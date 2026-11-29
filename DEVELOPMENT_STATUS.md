@@ -135,3 +135,7 @@ Deployment configuration required for a live balance:
 - Constrained still images and TGS/Lottie/video layers to the 74px (60px narrow-screen) thumbnail while preserving contain scaling and the original Telegram background inside that tile.
 - Extended Chromium/WebKit browser QA to select a collectible and assert the backdrop rectangle matches the thumbnail instead of the full viewport; capture a dedicated selected-gift screenshot.
 - Verification is pending on this branch. This is a presentation-only correction; it does not change TEST asset semantics or enable wagering/custody.
+
+## Gift video accessibility (2026-11-29)
+- Track visible gift videos and pause them immediately when reduced motion is enabled; resume only visible eligible videos when disabled. Preserve still-image fallback.
+- Added browser regression coverage using a controlled video element to test preference changes. CI pending; actual Telegram media playback not verified by this fixture.
