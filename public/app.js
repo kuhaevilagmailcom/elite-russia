@@ -646,7 +646,7 @@ function crashContent() {
   if(state.crashGiftSlug&&!choices.some(g=>g.slug===state.crashGiftSlug))state.crashGiftSlug="";
   const selected=choices.find(g=>g.slug===state.crashGiftSlug),r=state.crashRound;
   const running=r?.status==="RUNNING",crashed=r?.status==="CRASHED",v=crashed&&r.reveal?(r.reveal.crashAtCents/100).toFixed(2):"1.00";
-  const proofRound=(state.crashHistory||[]).find(x=>x.id===state.crashProofId)||(r?.status==="CRASHED"?r:null)||(!running?(state.crashHistory||[]).find(x=>x.status==="CRASHED"):null);
+  const proofRound=(state.crashHistory||[]).find(x=>x.id===state.crashProofId&&x.reveal)||(r?.status==="CRASHED"?r:null)||(!running?(state.crashHistory||[]).find(x=>x.status==="CRASHED"):null);
   const options=choices.map(g=>'<option value="'+esc(g.slug)+'" '+(g.slug===state.crashGiftSlug?'selected':'')+'>'+esc(g.collection)+' #'+esc(g.number)+' · '+esc(g.model||"Gift")+'</option>').join("");
   const history=(state.crashHistory||[]).map(x=>'<article class="crash-history-row"><div><b>'+(x.status==="CRASHED"?(x.reveal.crashAtCents/100).toFixed(2)+"x":"В процессе")+'</b><small>'+new Date(x.startedAt).toLocaleString("ru")+'</small><small>'+(x.selectedGift?esc(x.selectedGift.collection)+" #"+x.selectedGift.number:"Без подарка")+'</small></div><div><code>'+esc(x.commitment.slice(0,16))+'…</code>'+(x.reveal?'<button data-action="crash-verify" data-id="'+esc(x.id)+'" class="text-action">'+(state.crashVerified.has(x.id)?"✓ Проверено":"Проверить")+'</button>':'')+'</div></article>').join("")||'<p class="muted">История пока пуста</p>';
   const selectedHtml=selected?'<div class="crash-selected-gift"><div class="crash-selected-art">'+giftMedia(selected)+'</div><b>'+esc(selected.collection)+' #'+esc(selected.number)+'</b><small>Визуальная ссылка · не блокируется</small></div>':'<p class="muted">'+(state.config.demo?"Публичный каталог Telegram пока пуст.":"Добавь подарок в «Мои подарки», чтобы выбрать его здесь.")+'</p>';
@@ -698,8 +698,9 @@ function startCrashRuntime(round) {
         if(crashFrame)cancelAnimationFrame(crashFrame);crashFrame=0;
         state.crashRound=result.round||null;
         if(state.crashRound?.status==="CRASHED")state.crashProofId=state.crashRound.id;
-        state.crashHistory=(await api("crash/history")).items||[];
         render();
+        try { state.crashHistory=(await api("crash/history")).items||[]; } catch { /* Current reveal remains available if history fails. */ }
+        if(state.page==="crash"&&state.crashRound?.id===id)render();
       }
     }catch{}finally{crashPollInFlight=false;}
   },500);
