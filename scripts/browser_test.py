@@ -44,6 +44,22 @@ with sync_playwright() as p:
         assert page.locator('.reference-nav span').evaluate_all('(els)=>els.every(e=>getComputedStyle(e).whiteSpace === "nowrap" && e.scrollWidth <= e.parentElement.clientWidth+1)')
         assert page.locator('.reference-shell').evaluate('(e)=>parseFloat(getComputedStyle(e).paddingBottom)>=90')
         page.screenshot(path=OUT/f'home-{w}.png',full_page=True)
+        if w==390:
+            page.evaluate("""()=>{
+              const v=document.createElement('video');v.className='gift-media-video';
+              v.style.cssText='position:fixed;top:10px;left:10px;width:40px;height:40px';
+              v.play=()=>{v.dataset.played='yes';return Promise.resolve()};
+              v.pause=()=>{v.dataset.paused='yes'};
+              document.body.append(v);observeGiftMedia(document.body);
+            }""")
+            page.wait_for_function("()=>document.querySelector('body > video.gift-media-video')?.dataset.played==='yes'")
+            page.emulate_media(reduced_motion='reduce')
+            page.wait_for_function("()=>document.querySelector('body > video.gift-media-video')?.dataset.paused==='yes'")
+            page.evaluate("()=>{const v=document.querySelector('body > video.gift-media-video');delete v.dataset.played}")
+            page.emulate_media(reduced_motion='no-preference')
+            page.wait_for_function("()=>document.querySelector('body > video.gift-media-video')?.dataset.played==='yes'")
+            page.evaluate("()=>{const v=document.querySelector('body > video.gift-media-video');giftVideoObserver.unobserve(v);v.remove()}")
+
         page.locator('.reference-nav [data-id="crash"]').click()
         page.locator('.page-crash').wait_for()
         assert page.get_by_text('TEST · БЕЗ СТАВОК',exact=True).count()==1

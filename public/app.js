@@ -327,12 +327,21 @@ function giftMedia(g) {
 }
 // Play only visible videos; retain the original thumbnail if playback fails.
 const observedGiftVideos=new WeakSet();
+const visibleGiftVideos=new WeakSet();
+function syncGiftVideo(video) {
+  if (!video.isConnected || !visibleGiftVideos.has(video) || motionPreference.matches || video.hidden) {
+    video.pause();
+    video.classList.remove("playing");
+    return;
+  }
+  video.play().catch(() => { if (!motionPreference.matches && visibleGiftVideos.has(video)) video.hidden = true; });
+}
 const giftVideoObserver = new IntersectionObserver(entries => {
   for (const {target, isIntersecting} of entries) {
     if (!target.isConnected) { giftVideoObserver.unobserve(target); continue; }
-    if (isIntersecting && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      target.play().catch(() => { target.hidden = true; });
-    } else { target.pause(); }
+    if (isIntersecting) visibleGiftVideos.add(target);
+    else visibleGiftVideos.delete(target);
+    syncGiftVideo(target);
   }
 }, {threshold: 0.25});
 const lottieInstances=new WeakMap();
@@ -357,7 +366,7 @@ const lottieObserver=new IntersectionObserver(entries=>{
     }).catch(()=>{entry.failed=true;target.classList.remove("playing");}).finally(()=>{entry.loading=false;});
   }
 },{threshold:.15});
-motionPreference.addEventListener?.("change",()=>{for(const target of document.querySelectorAll(".gift-media-lottie")){const entry=lottieInstances.get(target);if(motionPreference.matches)entry?.player?.pause();else if(entry?.visible)entry.player?.play();}});
+motionPreference.addEventListener?.("change",()=>{for(const video of document.querySelectorAll(".gift-media-video"))syncGiftVideo(video);for(const target of document.querySelectorAll(".gift-media-lottie")){const entry=lottieInstances.get(target);if(motionPreference.matches)entry?.player?.pause();else if(entry?.visible)entry.player?.play();}});
 function observeGiftMedia(root) {
   for(const target of root.querySelectorAll(".gift-media-lottie")){
     if(lottieInstances.has(target))continue;
@@ -368,7 +377,7 @@ function observeGiftMedia(root) {
     if(observedGiftVideos.has(video))continue;
     observedGiftVideos.add(video);
     video.hidden = false;
-    video.addEventListener("playing", () => { video.classList.add("playing"); });
+    video.addEventListener("playing", () => { if(motionPreference.matches || !visibleGiftVideos.has(video)){video.pause();return;} video.classList.add("playing"); });
     video.addEventListener("pause", () => { video.classList.remove("playing"); });
     video.addEventListener("error", () => { video.hidden = true; video.classList.remove("playing"); giftVideoObserver.unobserve(video); });
     giftVideoObserver.observe(video);
@@ -376,7 +385,7 @@ function observeGiftMedia(root) {
 }
 function releaseGiftMedia(root) {
   for(const target of root.querySelectorAll(".gift-media-lottie")){const entry=lottieInstances.get(target);lottieObserver.unobserve(target);entry?.abort.abort();entry?.player?.destroy();lottieInstances.delete(target);}
-  for (const video of root.querySelectorAll(".gift-media-video")) { giftVideoObserver.unobserve(video); observedGiftVideos.delete(video); video.pause(); }
+  for (const video of root.querySelectorAll(".gift-media-video")) { giftVideoObserver.unobserve(video); observedGiftVideos.delete(video); visibleGiftVideos.delete(video); video.pause(); }
 }
 document.addEventListener("error", event => {
   if(event.target instanceof HTMLImageElement&&event.target.classList.contains("profile-photo"))event.target.remove();
