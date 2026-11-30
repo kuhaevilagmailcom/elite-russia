@@ -220,3 +220,26 @@ test("Ledger V2: failed batch leaves projection and reservation unchanged", asyn
     await repo.close();
   }
 });
+
+
+test("async bulk checkout rejects duplicate, stale and unaffordable cart before settlement",async()=>{
+  const {repo,m}=await make();
+  try{
+    const gifts=await m.market(),items=gifts.slice(0,2).map(g=>({id:g.listing,version:String(g.version)}));
+    const before=await m.balance("demo"),count=(await m.all("SELECT id FROM journal")).length;
+    await assert.rejects(()=>m.mutate("demo","async-bulk-dupe-preflight","bulk-buy",{items:[items[0],items[0]]}),/Недопустимая корзина/);
+    await assert.rejects(()=>m.mutate("demo","async-bulk-stale-preflight","bulk-buy",{items:[items[0],{...items[1],version:"999"}]}),/Лот недоступен/);
+    await m.mutate("seller","async-bulk-high-list","list",{gift:gifts[0].id,price:"101"});
+    const costly=(await m.market()).find(g=>g.id===gifts[0].id);
+    await assert.rejects(()=>m.mutate("demo","async-bulk-costly-preflight","bulk-buy",{items:[{id:costly.listing,version:String(costly.version)},items[1]]}),/Недостаточно средств/);
+    assert.deepEqual(await m.balance("demo"),before);
+    assert.equal((await m.all("SELECT id FROM journal")).length,count);
+    await m.mutate("seller","async-bulk-reprice","list",{gift:gifts[0].id,price:"1"});
+    const valid=(await m.market()).find(g=>g.id===gifts[0].id);
+    const basket=[{id:valid.listing,version:String(valid.version)},items[1]];
+    const result=await m.mutate("demo","async-bulk-valid-preflight","bulk-buy",{items:basket});
+    assert.equal(result.length,2);
+    assert.deepEqual(await m.mutate("demo","async-bulk-valid-preflight","bulk-buy",{items:basket}),result);
+    assert.ok((await m.integrity()).ok);
+  }finally{await repo.close();}
+});
