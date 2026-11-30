@@ -191,3 +191,5 @@ button .money{justify-content:center}
 .crash-history-proof{justify-items:end;max-width:48%}
 .crash-empty-history{padding:18px 4px;color:var(--muted);font-size:12px;text-align:center}
 @media(max-width:380px){.crash-history-row{align-items:flex-start}.crash-history-proof code{max-width:120px}.crash-selected-gift{grid-template-columns:60px minmax(0,1fr)}.crash-selected-art{width:60px}}
+
+a.reference-brand{color:var(--text);text-decoration:none}

@@ -6,3 +6,8 @@
 - Telegram: signed initData fixtures and mocked official API contracts pass; no live bot token, business connection or real Telegram client was used.
 - Browser: Chromium and WebKit QA pass at 320, 360, 375, 390, 430, 768 and 1440 px, including local assets, console/page errors, responsive navigation, primary screens and modal interaction. This is not a live Telegram WebView verification.
 - Redis, production signer, real deposit/withdrawal and live custody: not verified or not implemented. No mainnet activation.
+
+
+- External gift listings: Portals, MRKT and Tonnel read-only adapters plus the `/api/v1/external-markets` endpoint are integrated. Deterministic tests are present in `tests/external-markets.test.mjs`; they have not yet been run against this merge. Live source availability and partner credentials remain unverified.
+- External catalog UI: `/` in restricted mode and `/markets` serve the catalog; `/account?startapp=inventory` serves the existing Mini App. The catalog links to source marketplaces and does not perform purchases or custody changes.
+- Gift animation: uses the already vendored Lottie Light player with SVG rendering; no additional runtime dependency was introduced.

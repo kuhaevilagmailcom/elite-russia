@@ -14,7 +14,10 @@ npm ci
 node --env-file=.env --experimental-sqlite server-async.mjs
 ```
 
-- Market: `http://localhost:3000/`
+- Demo Mini App: `http://localhost:3000/` (development mode)
+- External gift catalog: `http://localhost:3000/markets`
+- Restricted-mode home: `http://localhost:3000/` (external catalog)
+- Account and personal inventory: `http://localhost:3000/account?startapp=inventory`
 - Admin: `http://localhost:3000/admin`
 - Liveness: `http://localhost:3000/health`
 - Readiness: `http://localhost:3000/ready`
@@ -85,3 +88,10 @@ The previous Python/BotHost implementation is preserved in `legacy-python/` for 
 
 ## Personal gifts and real wallet connection (restricted preview)
 In Gifts → Add, paste `https://t.me/nft/PlushPepe-123`. The bot verifies the gift in the authenticated user’s visible Telegram gifts using `getUserGifts`. Imported entries are private references, not deposits; refresh checks visibility again. Hidden or on-chain gifts are not supported by this flow. No trading credit is created. Use `TON_NETWORK=mainnet` (BotHost default when unset) to connect a real supported V3R2/V4 TON wallet via signed proof on HTTPS; `testnet` remains available. The trading balance is not a blockchain balance, and deposits, withdrawals and real trades remain disabled. No keys are collected.
+
+
+## MINION MARKET 3.0 external listings
+
+The restricted-mode home and `/markets` provide a read-only public catalog from Portals, MRKT and Tonnel. Search, collection/model/backdrop/symbol/currency filters, sorting, local favourites, gift details and external marketplace links are available. GRAM and TON prices are kept in exact minimal units and are not compared across currencies. The feed has a short cache and explicitly labels stale or unavailable sources.
+
+Set optional `PORTALS_PARTNER_TOKEN` and `MRKT_API_TOKEN` on the server only. Portals has a public fallback; MRKT is shown as requiring access when no token is configured. The catalog does not execute purchases, transfer NFTs, credit balances or enable live finance. The existing Mini App and personal inventory remain available at `/account`.

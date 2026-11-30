@@ -139,3 +139,10 @@ Deployment configuration required for a live balance:
 ## Gift video accessibility (2026-11-29)
 - Track visible gift videos and pause them immediately when reduced motion is enabled; resume only visible eligible videos when disabled. Preserve still-image fallback.
 - Added browser regression coverage using a controlled video element to test preference changes. CI pending; actual Telegram media playback not verified by this fixture.
+
+
+## MINION MARKET 3.0 — external marketplace catalog (2026-11-30)
+
+Integrated the Portals/MRKT/Tonnel read-only listing adapter, public catalog page, search and filters, currency-safe price handling, local favourites, gift detail sheet, external links, bounded source cache and explicit unavailable/stale states. The restricted-mode home routes to the catalog; the existing authenticated Mini App remains available at `/account`. Catalog animation uses the repository's existing vendored Lottie Light with SVG rendering and respects reduced motion.
+
+**Verification state: implementation integrated; post-merge checks pending.** Deterministic adapter tests were added but have not yet been executed against this commit. Live Portals/Tonnel availability, MRKT access, real Telegram WebView behaviour and external marketplace purchases are not verified. No purchase, transfer, balance credit, live finance or custody capability was enabled. Keep all financial/custody gates disabled.
