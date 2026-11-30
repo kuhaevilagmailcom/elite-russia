@@ -145,7 +145,7 @@ const files = {
   "/": "index.html",
   "/admin": "index.html",
   "/account": "index.html",
-  "/markets": "markets.html",
+  "/markets": "index.html",
   "/markets.js": "markets.js",
   "/markets.css": "markets.css",
   "/market-icons.svg": "market-icons.svg",
@@ -224,9 +224,7 @@ const server = http.createServer(async (q, r) => {
       path = requestUrl.pathname,
       method = q.method;
     if (method === "GET" && Object.hasOwn(files, path)) {
-      const section = requestUrl.searchParams.get("startapp");
-      const marketplaceHome = path === "/" && (!section || section === "market");
-      const f = marketplaceHome ? "markets.html" : files[path];
+      const f = files[path];
       r.writeHead(200, { "Content-Type": mime[f.split(".").at(-1)] });
       return r.end(readFileSync(new URL("public/" + f, import.meta.url)));
     }
