@@ -20,8 +20,8 @@ export async function beta2Routes(repo, env, demo) {
   await proof.initialize();
   const tonBalance = new TonBalanceService({
     network: env.TON_NETWORK === "mainnet" ? "mainnet" : "testnet",
-    rpcNetwork: env.TON_RPC_NETWORK,
-    endpoint: env.TON_RPC_URL,
+    rpcNetwork: env.TON_RPC_URL?.trim() ? env.TON_RPC_NETWORK : (network === "-239" ? "mainnet" : "testnet"),
+    endpoint: env.TON_RPC_URL?.trim() || (network === "-239" ? "https://toncenter.com/api/v2/jsonRPC" : "https://testnet.toncenter.com/api/v2/jsonRPC"),
     apiKey: env.TON_API_KEY,
   });
   const giveaways = new GiveawayService(repo);

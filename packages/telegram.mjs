@@ -108,7 +108,7 @@ export class TelegramAPI {
         tgs: "application/gzip",
         json: "application/json",
       }[extension] || "application/octet-stream";
-    if(extension==="tgs") return {body:decodeTgs(body),type:"application/json; charset=utf-8"};
+    if(extension==="tgs" || (body[0]===0x1f && body[1]===0x8b)) return {body:decodeTgs(body),type:"application/json; charset=utf-8"};
     return { body, type };
   }
   async transferGift(connection, ownedGiftId, newOwnerChatId, starCount = 0) {

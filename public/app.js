@@ -188,10 +188,7 @@ async function reload() {
   if (state.token) {
     try {
       state.me = await api("state");
-      if(!state.config.demo) {
-        try { state.walletConnection=(await api("wallet/connection")).connection||null; } catch {}
-        if(state.walletConnection) await refreshWalletBalance(true);
-      }
+
     } catch (e) {
       if (e.status === 401) {
         rememberSession("");
@@ -199,6 +196,10 @@ async function reload() {
         state.personalGifts = [];
       }
     }
+  }
+  if(state.token&&!state.config.demo){
+    try { state.walletConnection=(await api("wallet/connection")).connection||null; } catch(error) { state.walletBalanceError=error.message||"Не удалось получить кошелёк"; }
+    if(state.walletConnection) await refreshWalletBalance(true);
   }
 }
 async function refreshWalletBalance(force=false) {
@@ -214,7 +215,7 @@ async function refreshWalletBalance(force=false) {
   try {
     const result=await api("wallet/balance");
     if(state.walletConnection?.address!==connection.address) return null;
-    if(result.address!==connection.address||result.network!==connection.network||result.currency!=="TON"||result.decimals!==9||typeof result.balanceNano!=="string"||!/^\d+$/.test(result.balanceNano)) throw Error("Ответ TON RPC не совпадает с подтверждённым кошельком");
+    if(result.address!==connection.address||({mainnet:"-239",testnet:"-3"}[result.network]||String(result.network))!==String(connection.network)||result.currency!=="TON"||result.decimals!==9||typeof result.balanceNano!=="string"||!/^\d+$/.test(result.balanceNano)) throw Error("Ответ TON RPC не совпадает с подтверждённым кошельком");
     state.walletBalance=result;
     state.walletBalanceError="";
     return result;
@@ -327,7 +328,7 @@ function giftBackdrop(g){
  const pattern=typeof g.symbolMediaUrl==="string"&&/^\/api\/v1\/media\/telegram\/[A-Za-z0-9_-]{5,512}$/.test(g.symbolMediaUrl)?g.symbolMediaUrl:null;
  const styles=center&&edge?`--gift-center:${center};--gift-edge:${edge};`:"";
  const patternStyle=pattern&&symbol?`--gift-symbol:${symbol};--gift-symbol-url:url('${pattern}');`:"";
- return `<div class="gift-original-backdrop ${center&&edge?"has-colors":""}" style="${styles+patternStyle}" aria-hidden="true">${patternStyle?'<i class="gift-original-pattern"></i>':""}</div>`;
+ return `<div class="gift-original-backdrop ${center&&edge?"has-colors":""}" style="${styles+patternStyle}" aria-hidden="true">${patternStyle?'<div class="gift-original-pattern">'+Array.from({length:8},(_,i)=>'<i class="gift-pattern-mark mark-'+i+'"></i>').join("")+'</div>':""}</div>`;
 }
 function giftMedia(g) {
   const safe = (url) => typeof url === "string" && /^\/api\/v1\/media\/telegram\/[A-Za-z0-9_-]{5,512}$/.test(url);
@@ -369,14 +370,15 @@ const lottieObserver=new IntersectionObserver(entries=>{
     entry.visible=isIntersecting;
     if(!isIntersecting||motionPreference.matches){entry.player?.pause();continue;}
     if(entry.player){entry.player.play();continue;}
-    if(entry.loading||entry.failed||!window.lottie)continue;
+    if(entry.loading||entry.failed)continue;
+    if(!window.lottie){ if(!entry.retry)entry.retry=setTimeout(()=>{entry.retry=null;if(target.isConnected&&entry.visible){lottieObserver.unobserve(target);lottieObserver.observe(target);}},350);continue; }
     entry.loading=true;
     fetch(target.dataset.animation,{signal:entry.abort.signal}).then(res=>{
-      if(!res.ok||!res.headers.get("content-type")?.includes("application/json"))throw Error("Animation unavailable");
+      if(!res.ok)throw Error("Animation unavailable");
       return res.json();
     }).then(data=>{
       if(!target.isConnected||entry.abort.signal.aborted)return;
-      const player=window.lottie.loadAnimation({container:target,renderer:"svg",loop:true,autoplay:false,animationData:data,rendererSettings:{progressiveLoad:false,preserveAspectRatio:"xMidYMid meet"}});
+      const player=window.lottie.loadAnimation({container:target,renderer:"svg",loop:true,autoplay:false,animationData:data,rendererSettings:{progressiveLoad:false,preserveAspectRatio:"xMidYMid meet",hideOnTransparent:false}});
       entry.player=player;
       player.addEventListener("DOMLoaded",()=>{if(!target.isConnected)return;target.classList.add("playing");if(entry.visible&&!motionPreference.matches)player.play();});
       player.addEventListener("data_failed",()=>{target.classList.remove("playing");entry.failed=true;player.destroy();entry.player=null;});
@@ -401,7 +403,7 @@ function observeGiftMedia(root) {
   }
 }
 function releaseGiftMedia(root) {
-  for(const target of root.querySelectorAll(".gift-media-lottie")){const entry=lottieInstances.get(target);lottieObserver.unobserve(target);entry?.abort.abort();entry?.player?.destroy();lottieInstances.delete(target);}
+  for(const target of root.querySelectorAll(".gift-media-lottie")){const entry=lottieInstances.get(target);lottieObserver.unobserve(target);entry?.abort.abort();if(entry?.retry)clearTimeout(entry.retry);entry?.player?.destroy();lottieInstances.delete(target);}
   for (const video of root.querySelectorAll(".gift-media-video")) { giftVideoObserver.unobserve(video); observedGiftVideos.delete(video); visibleGiftVideos.delete(video); video.pause(); }
 }
 document.addEventListener("error", event => {

@@ -262,7 +262,7 @@ const server = http.createServer(async (q, r) => {
       method = q.method;
     if (method === "GET" && Object.hasOwn(files, path)) {
       const f = files[path];
-      r.writeHead(200, { "Content-Type": mime[f.split(".").at(-1)] });
+      r.writeHead(200, { "Content-Type": mime[f.split(".").at(-1)], "Cache-Control":"no-cache" });
       return r.end(readFileSync(new URL("public/" + f, import.meta.url)));
     }
     if (method === "GET" && path === "/tonconnect-manifest.json")
