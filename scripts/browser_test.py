@@ -131,7 +131,7 @@ with sync_playwright() as p:
             page.wait_for_function("""()=>{const e=document.querySelector('[data-gift-slug="QA-Public-Animated-42"] .gift-media-lottie');const player=e&&lottieInstances.get(e)?.player;return e?.classList.contains('playing')&&e.querySelector('svg')&&player&&!player.isPaused}""",timeout=10000)
             assert qa_gift.locator('.gift-media-lottie svg').count()==1
             frame_before=animation.evaluate('(e)=>lottieInstances.get(e).player.currentFrame')
-            page.wait_for_timeout(140)
+            page.wait_for_function("""(before)=>{const e=document.querySelector('[data-gift-slug="QA-Public-Animated-42"] .gift-media-lottie');const player=e&&lottieInstances.get(e)?.player;return player&&player.currentFrame!==before}""",arg=frame_before,timeout=5000)
             frame_after=animation.evaluate('(e)=>lottieInstances.get(e).player.currentFrame')
             assert frame_after!=frame_before, f'Lottie frame did not advance: {frame_before} -> {frame_after}'
             page.screenshot(path=OUT/'gift-media-fixture-390.png',full_page=True)
