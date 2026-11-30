@@ -39,8 +39,8 @@ with sync_playwright() as p:
         assert overflow['scrollWidth'] <= w, f'Home horizontal overflow {w}: {overflow}'
         assert page.locator('.account-summary').count()==0
         assert page.locator('.storefront-grid .gift').count()>0
-        assert page.locator('.home-actions button').count()==2
-        assert page.locator('.reference-nav button').count()==5
+        assert page.locator('.home-actions button').count()==0
+        assert page.locator('.reference-nav button').count()==3
         assert page.locator('.reference-nav span').evaluate_all('(els)=>els.every(e=>getComputedStyle(e).whiteSpace === "nowrap" && e.scrollWidth <= e.parentElement.clientWidth+1)')
         assert page.locator('.reference-shell').evaluate('(e)=>parseFloat(getComputedStyle(e).paddingBottom)>=90')
         page.screenshot(path=OUT/f'home-{w}.png',full_page=True)
@@ -60,7 +60,8 @@ with sync_playwright() as p:
             page.wait_for_function("()=>document.querySelector('body > video.gift-media-video')?.dataset.played==='yes'")
             page.evaluate("()=>{const v=document.querySelector('body > video.gift-media-video');giftVideoObserver.unobserve(v);v.remove()}")
 
-        page.locator('.reference-nav [data-id="crash"]').click()
+        page.locator('.reference-nav [data-id="profile"]').click()
+        page.locator('.profile-menu [data-id="crash"]').click()
         page.locator('.page-crash').wait_for()
         assert page.get_by_text('TEST · БЕЗ СТАВОК',exact=True).count()==1
         assert page.locator('#crash-gift-select').count()==1
@@ -117,7 +118,11 @@ with sync_playwright() as p:
                 else:
                     route.fulfill(status=200,content_type='image/svg+xml',body=preview_svg)
             page.route('**/api/v1/media/telegram/*',gift_media_fixture)
-            page.evaluate("""()=>{window.qaCollectibles=state.collectibles;state.collectibles=[{slug:'QA-Public-Animated-42',collection:'QA Public Gift',number:42,model:'Animated model',backdrop:'Sapphire',symbol:'Star',backdropColors:{center:0x263f89,edge:0x101b43,symbol:0xf6d8ff,text:0xffffff},symbolMediaUrl:'/api/v1/media/telegram/symbol-fixture',modelMediaUrl:'/api/v1/media/telegram/model-preview-fixture',modelAnimationUrl:'/api/v1/media/telegram/model-animation-fixture'}];state.page='home';render()}""")
+            page.evaluate("""()=>{window.qaCollectibles=state.collectibles;state.collectibles=[{slug:'QA-Public-Animated-42',collection:'QA Public Gift',number:42,model:'Animated model',backdrop:'Sapphire',symbol:'Star',backdropColors:{center:0x263f89,edge:0x101b43,symbol:0xf6d8ff,text:0xffffff},symbolMediaUrl:'/api/v1/media/telegram/symbol-fixture',modelMediaUrl:'/api/v1/media/telegram/model-preview-fixture',modelAnimationUrl:'/api/v1/media/telegram/model-animation-fixture'}];state.page='market';state.tab='collections';render()}""")
+            # Catalog data is available only in the distinct metadata view.
+            page.evaluate("()=>{state.page='home';render()}")
+            assert page.locator('[data-gift-slug="QA-Public-Animated-42"]').count()==0
+            page.evaluate("()=>{state.page='market';state.tab='collections';render()}")
             qa_gift=page.locator('[data-gift-slug="QA-Public-Animated-42"]')
             qa_gift.scroll_into_view_if_needed()
             pattern=qa_gift.locator('.gift-original-pattern')
@@ -136,7 +141,8 @@ with sync_playwright() as p:
             assert frame_after!=frame_before, f'Lottie frame did not advance: {frame_before} -> {frame_after}'
             page.screenshot(path=OUT/'gift-media-fixture-390.png',full_page=True)
             page.evaluate("()=>{state.collectibles=window.qaCollectibles;render()}")
-            page.locator('.home-actions [data-action="deposit-gift"]').click()
+            page.locator('.reference-nav [data-id="inventory"]').click()
+            page.locator('.inventory-hero [data-action="deposit-gift"]').click()
             page.locator('dialog[open] #gift-link').wait_for()
             assert page.get_by_role('dialog').get_attribute('aria-labelledby') == 'sheet-title'
             assert page.locator('dialog').evaluate('(e) => getComputedStyle(e).animationName') == 'minion-sheet-in'
@@ -147,7 +153,7 @@ with sync_playwright() as p:
             page.locator('dialog [data-action="close"]').click()
             page.locator('dialog').wait_for(state='hidden')
             for method in ['escape','backdrop','swipe']:
-                page.locator('.home-actions [data-action="deposit-gift"]').click()
+                page.locator('.inventory-hero [data-action="deposit-gift"]').click()
                 page.locator('dialog[open]').wait_for()
                 if method=='escape': page.keyboard.press('Escape')
                 elif method=='backdrop': page.mouse.click(8,8)
@@ -156,11 +162,12 @@ with sync_playwright() as p:
                     page.mouse.move(handle['x']+handle['width']/2,handle['y']+20)
                     page.mouse.down();page.mouse.move(handle['x']+handle['width']/2,handle['y']+150,steps=6);page.mouse.up()
                 page.locator('dialog').wait_for(state='hidden')
-            page.locator('.reference-nav [data-id="sales"]').click()
+            page.locator('.reference-nav [data-id="profile"]').click()
+            page.locator('.profile-menu [data-id="sales"]').click()
             page.get_by_role('heading',name='Мои продажи').wait_for()
-            assert page.get_by_role('navigation',name='Основная навигация').locator('[aria-current=page]').get_attribute('data-id') == 'sales'
+            assert page.get_by_role('navigation',name='Основная навигация').locator('[aria-current=page]').get_attribute('data-id') == 'profile'
             page.locator('.reference-nav [data-id="home"]').click()
-        page.locator('.reference-shortcuts [data-id="market"]').click()
+        page.locator('#home-search').press('Enter')
         page.locator('.gift').first.wait_for()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'Horizontal overflow {w}'
         page.screenshot(path=OUT/f'market-{w}.png',full_page=True)
@@ -174,14 +181,23 @@ with sync_playwright() as p:
                 page.screenshot(path=OUT/f'{name}-390.png',full_page=not modal_open)
                 if page.locator('.reference-brand>span').count():
                     assert page.locator('.reference-brand>span').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
-            for action,name in [('filters','filters'),('detail','gift-details'),('buy','buy'),('sweep','sweep'),('cart','cart'),('wallet','wallet')]:
+            for action,name in [('filters','filters'),('detail','gift-details'),('buy','buy'),('sweep','sweep'),('wallet','wallet')]:
                 click(action);page.locator('dialog[open]').wait_for();shot(name);click('close');page.locator('dialog').wait_for(state='hidden')
+            page.locator('.floating-cart').click()
+            page.locator('.cart-screen').wait_for()
+            assert page.locator('dialog[open]').count()==0
+            assert not page.locator('.reference-nav').is_visible()
+            page.locator('[data-action="cart-tab"][data-id="favorites"]').click()
+            page.get_by_text('Нет избранных подарков',exact=True).wait_for()
+            shot('cart')
+            page.locator('[data-action="cart-back"]').click()
+            page.locator('.page-market').wait_for()
             for tab in ['collections','offers','bundles']:
                 page.locator(f'.tabs [data-action="tab"][data-id="{tab}"]').click();shot(tab)
             for section in ['activity','inventory','giveaways','profile']:
                 if section=='giveaways':
-                    page.locator('.reference-nav [data-id="home"]').click()
-                    page.locator('.reference-shortcuts [data-id="giveaways"]').click()
+                    page.locator('.reference-nav [data-id="profile"]').click()
+                    page.locator('.profile-menu [data-id="giveaways"]').click()
                 elif section in ['inventory','profile']: page.locator(f'.reference-nav [data-id="{section}"]').click()
                 else:
                     page.locator('.reference-nav [data-id="profile"]').click()
@@ -258,7 +274,9 @@ with sync_playwright() as p:
         if w!=390:
             for section in ['inventory','sales','activity','profile','giveaways']:
                 page.locator('.reference-nav [data-id="home"]').click()
-                if section=='giveaways': page.locator('.reference-shortcuts [data-id="giveaways"]').click()
+                if section in ['giveaways','sales']:
+                    page.locator('.reference-nav [data-id="profile"]').click()
+                    page.locator(f'.profile-menu [data-id="{section}"]').click()
                 elif section=='activity':
                     page.locator('.reference-nav [data-id="profile"]').click()
                     page.locator('.profile-stats [data-id="activity"]').click()
