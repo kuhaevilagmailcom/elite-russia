@@ -315,8 +315,12 @@ function marketGiftPreview(g,buttons=true){
  return '<div class="art market-gift-preview" '+(buttons?'data-action="detail" data-id="'+esc(g.id)+'"':'')+'>'+giftMedia(g)+'</div>';
 }
 function giftCard(g,mine=false){
- return `<article class="gift">${marketGiftPreview(g)}<div class="info"><button class="gift-title" data-action="detail" data-id="${esc(g.id)}"><span class="name">${esc(g.collection)}</span><span class="muted">${esc(g.model||"")}</span></button><div class="price">${gramIcon()} ${g.price?fmt(g.price):g.best_offer?fmt(g.best_offer):"—"} <small>${esc(cur())}</small></div><div class="cardbuttons">${mine&&g.bundle?'<span class="muted">В составе набора</span>':mine?btn(g.listing?"Изменить":"Продать","sell",g.id,"accent")+(g.listing?btn("Снять","delist",g.id):btn(icon("more"),"detail",g.id,"icon-button")):btn("Купить","buy",g.id,"accent")+btn(uiIcon(state.cart.has(g.id)?"check":"plus"),"cart-add",g.id,"icon-button")}</div></div></article>`;
+ const custodyLocked=mine&&g.custodyStatus&&g.custodyStatus!=="held";
+ const controls=mine?(custodyLocked?'<span class="muted">'+(g.custodyStatus==="withdraw_pending"?"Вывод выполняется":"Подарок временно заблокирован")+'</span>':g.listing?btn("Изменить","sell",g.id,"accent")+btn("Снять","delist",g.id):btn("Продать","sell",g.id,"accent")+btn(uiIcon("more"),"detail",g.id,"icon-button")):btn("Купить","buy",g.id,"accent")+btn(uiIcon(state.cart.has(g.id)?"check":"plus"),"cart-add",g.id,"icon-button");
+ const custodyNote=mine&&g.custodyStatus==="held"?'<div class="muted custody-note">Хранится на Telegram Business аккаунте. Вывод отключён до аудита.</div>':"";
+ return '<article class="gift">'+marketGiftPreview(g)+'<div class="info"><button class="gift-title" data-action="detail" data-id="'+esc(g.id)+'"><span class="name">'+esc(g.collection)+'</span><span class="muted">'+esc(g.model||"")+'</span></button><div class="price">'+gramIcon()+' '+(g.price?fmt(g.price):g.best_offer?fmt(g.best_offer):"—")+' <small>'+esc(cur())+'</small></div>'+custodyNote+'<div class="cardbuttons">'+controls+'</div></div></article>';
 }
+
 function giftBackdrop(g){
  const rgb=v=>Number.isInteger(v)&&v>=0&&v<=0xffffff?"#"+v.toString(16).padStart(6,"0"):null;
  const c=g.backdropColors||{},center=rgb(c.center),edge=rgb(c.edge),symbol=rgb(c.symbol);
