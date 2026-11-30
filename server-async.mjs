@@ -20,9 +20,13 @@ import {
 import { TelegramAPI } from "./packages/telegram.mjs";
 import { TelegramBotService } from "./packages/telegram-bot.mjs";
 import { normalizedEnv } from "./packages/runtime-config.mjs";
+import { createExternalMarkets } from "./packages/external-markets.mjs";
 const env = normalizedEnv(),
   { mode, demo } = environment(env),
   flags = features(env, demo);
+const externalMarkets = createExternalMarkets({
+  portalsToken: env.PORTALS_PARTNER_TOKEN, mrktToken: env.MRKT_API_TOKEN,
+});
 const port = Number(env.PORT || 3000),
   host = env.BIND_HOST || "127.0.0.1",
   url = env.APP_URL || `http://localhost:${port}`;
@@ -155,6 +159,11 @@ function admin(u) {
 const files = {
   "/": "index.html",
   "/admin": "index.html",
+  "/account": "index.html",
+  "/markets": "markets.html",
+  "/markets.js": "markets.js",
+  "/markets.css": "markets.css",
+  "/market-icons.svg": "market-icons.svg",
   "/app.js": "app.js",
   "/phosphor.js":"phosphor.js",
   "/lottie-light.min.js":"lottie-light.min.js",
@@ -226,10 +235,13 @@ const server = http.createServer(async (q, r) => {
   );
   r.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   try {
-    const path = new URL(q.url, "http://localhost").pathname,
+    const requestUrl = new URL(q.url, "http://localhost"),
+      path = requestUrl.pathname,
       method = q.method;
-    if (method === "GET" && files[path]) {
-      const f = files[path];
+    if (method === "GET" && Object.hasOwn(files, path)) {
+      const section = requestUrl.searchParams.get("startapp");
+      const marketplaceHome = path === "/" && !demo && (!section || section === "market");
+      const f = marketplaceHome ? "markets.html" : files[path];
       r.writeHead(200, { "Content-Type": mime[f.split(".").at(-1)] });
       return r.end(readFileSync(new URL("public/" + f, import.meta.url)));
     }
@@ -282,6 +294,8 @@ const server = http.createServer(async (q, r) => {
     rate.set(ip, (rate.get(ip) || 0) + 1);
     if (rate.get(ip) > 600)
       return json(r, 429, { error: "Слишком много запросов" });
+    if (path === "/api/v1/external-markets" && method === "GET")
+      return json(r, 200, await externalMarkets());
     if (path === "/api/v1/config" && method === "GET")
       return json(r, 200, {
         demo,
