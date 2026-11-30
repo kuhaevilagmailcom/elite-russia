@@ -127,3 +127,17 @@ test("Telegram signature verified, tampering and expiry rejected", () => {
   p.set("user", '{"id":124}');
   assert.throws(() => verifyTelegram(p.toString(), token, now));
 });
+
+
+test("bulk checkout rejects duplicate and stale entries before settlement, then purchases atomically",()=>{
+  const m=setup(), items=[buy(m,0),buy(m,1)], before=m.balance("demo").available;
+  const count=m.all("SELECT id FROM journal").length;
+  assert.throws(()=>m.mutate("demo","bulk-dupe-preflight","bulk-buy",{items:[items[0],items[0]]}),/Недопустимая корзина/);
+  assert.throws(()=>m.mutate("demo","bulk-stale-preflight","bulk-buy",{items:[items[0],{...items[1],version:"999"}]}),/Лот недоступен/);
+  assert.equal(m.balance("demo").available,before);
+  assert.equal(m.all("SELECT id FROM journal").length,count);
+  const result=m.mutate("demo","bulk-valid-preflight","bulk-buy",{items});
+  assert.equal(result.length,2);
+  assert.deepEqual(m.mutate("demo","bulk-valid-preflight","bulk-buy",{items}),result);
+  assert.ok(m.integrity().ok);
+});
