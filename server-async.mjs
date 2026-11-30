@@ -381,7 +381,9 @@ const server = http.createServer(async (q, r) => {
       const sales = await market.all("SELECT price,created FROM activity WHERE gift=? AND type='sold' AND price IS NOT NULL ORDER BY created DESC LIMIT 100",gift.id);
       const floor = await market.get("SELECT MIN(l.price) AS price FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=?",gift.collection);
       const models = await market.all("SELECT g.model,MIN(l.price) AS floor FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=? GROUP BY g.model",gift.collection);
-      return json(r,200,{gift,sales,floor:floor?.price??null,models});
+      const backdrops = await market.all("SELECT g.backdrop,MIN(l.price) AS floor FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=? GROUP BY g.backdrop",gift.collection);
+      const symbols = await market.all("SELECT g.symbol,MIN(l.price) AS floor FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=? GROUP BY g.symbol",gift.collection);
+      return json(r,200,{gift,sales,floor:floor?.price??null,models,backdrops,symbols});
     }
     if (method === "GET" && path === "/api/v1/public/collectibles") {
       const rows = await market.all(
@@ -548,7 +550,7 @@ const server = http.createServer(async (q, r) => {
         r,
         200,
         await market.all(
-          "SELECT id,owner,collection,number,model FROM gifts WHERE owner<>? AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.gift=gifts.id AND l.status='active') AND NOT EXISTS (SELECT 1 FROM bundle_locks b WHERE b.gift=gifts.id) AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.gift=gifts.id AND o.status='active')",
+          "SELECT id,owner,collection,number,model FROM gifts WHERE owner<>? AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.gift=gifts.id AND l.status='active') AND NOT EXISTS (SELECT 1 FROM bundle_locks b WHERE b.gift=gifts.id) AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.gift=gifts.id AND o.status='active') AND NOT EXISTS (SELECT 1 FROM custody_assets ca WHERE ca.gift=gifts.id AND ca.status<>'held')",
           u.id,
         ),
       );
