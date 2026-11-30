@@ -926,10 +926,9 @@ async function mutate(a, b) {
 function detail(g) {
   if (!g) return;
   const mine = state.me?.inventory.some((x) => x.id === g.id);
-  show(
-    g.collection,
-    `<div class="detail">${marketGiftPreview(g, false)}<div class="metric detail-price">${money(g.price)}</div><div class="panel"><div class="row"><span>Модель</span><b>${esc(g.model)}</b></div><div class="row"><span>Фон</span><b>${esc(g.backdrop)}</b></div><div class="row"><span>Символ</span><b>${esc(g.symbol)}</b></div>${g.seller?`<button class="text-action" data-action="seller-open" data-id="${esc(g.seller)}">Профиль продавца</button>`:""}<div class="row"><span>Floor коллекции</span><b>${money(g.floor)}</b></div></div>${btn("История цены","gift-analytics",g.id)}${mine && g.bundle ? '<p class="muted">Подарок заблокирован в наборе.</p>' : mine ? btn("Quick Sell", "quick-sell", g.id) + btn("Выставить / изменить цену", "sell", g.id, "accent") + btn("Передать в тестовом маркете", "send", g.id) : btn("Купить", "buy", g.id, "accent") + btn("Торг", "offer", g.id)}</div>`,
-  );
+  const locked=mine&&g.custodyStatus&&g.custodyStatus!=="held";
+  const actions=mine?(locked?'<p class="muted">'+(g.custodyStatus==="withdraw_pending"?"Вывод выполняется":"Подарок временно заблокирован")+'</p>':g.bundle?'<p class="muted">Подарок входит в коллекцию и временно заблокирован.</p>':btn("Выставить / изменить цену","sell",g.id,"accent")):g.listing?btn("Купить","buy",g.id,"accent")+btn("Торг","offer",g.id):'<p class="muted">Сейчас нет активного объявления. Можно посмотреть подтверждённую историю сделок.</p>';
+  show(g.collection,`<div class="detail">${marketGiftPreview(g,false)}<div class="metric detail-price">${g.price?money(g.price):"—"}</div><div class="panel"><div class="row"><span>Модель</span><b>${esc(g.model||"—")}</b></div><div class="row"><span>Фон</span><b>${esc(g.backdrop||"—")}</b></div><div class="row"><span>Узор</span><b>${esc(g.symbol||"—")}</b></div>${g.seller?`<button class="text-action" data-action="seller-open" data-id="${esc(g.seller)}">Профиль продавца</button>`:""}<div class="row"><span>Минимальная цена коллекции</span><b>${g.floor==null?"Недостаточно данных":money(g.floor)}</b></div></div>${btn("История цены","gift-analytics",g.id)}${actions}</div>`);
 }
 let purchaseQuote;
 async function confirmBuy(g) {
@@ -1728,9 +1727,11 @@ async function init() {
   app.innerHTML='<div class="shell loading-shell" aria-busy="true" aria-label="Загрузка маркета"><div class="skeleton skeleton-header"></div><div class="skeleton skeleton-banner"></div><div class="skeleton-row"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div></div></div>';
   try {
     const startRoute = new URLSearchParams(location.search).get("startapp");
+    const notificationGiftId=startRoute?.startsWith("gift_")?startRoute.slice(5):null;
     if (["home","market","inventory","giveaways","profile","sales","activity","crash","seller","subscriptions"].includes(startRoute)) state.page=startRoute;
-    if(startRoute==="offers"){state.page="market";state.tab="offers";}
+    if(startRoute==="offers"||startRoute?.startsWith("trade_")){state.page="market";state.tab="offers";}
     if(startRoute==="wallet")state.page="profile";
+    if(notificationGiftId)state.page="market";
     for (let i = 0; i < 20 && !window.Telegram?.WebApp; i++)
       await new Promise((resolve) => setTimeout(resolve, 50));
     window.Telegram?.WebApp?.ready();
@@ -1753,6 +1754,7 @@ async function init() {
       }
     }
     render();
+    if(notificationGiftId){let gift=state.market.find(x=>x.id===notificationGiftId)||state.me?.inventory?.find(x=>x.id===notificationGiftId);if(!gift){try{gift=await api("public/gifts/"+encodeURIComponent(notificationGiftId));}catch{}}if(gift)detail(gift);}
   } catch (e) {
     app.innerHTML = empty("Не удалось запустить маркет", esc(e.message));
   } finally {startupComplete=true;finishSplash();}
