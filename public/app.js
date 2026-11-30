@@ -309,8 +309,13 @@ function show(title, content) {
 }
 const btn = (name, action, id = "", cls = "") =>
   `<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}">${name}</button>`;
+function marketGiftPreview(g,buttons=true){
+ const animated=Boolean(g.modelMediaUrl||g.modelVideoUrl||g.modelAnimationUrl);
+ if(!animated)return art(g,buttons);
+ return '<div class="art market-gift-preview" '+(buttons?'data-action="detail" data-id="'+esc(g.id)+'"':'')+'>'+giftMedia(g)+'</div>';
+}
 function giftCard(g,mine=false){
- return `<article class="gift">${art(g)}<div class="info"><button class="gift-title" data-action="detail" data-id="${esc(g.id)}"><span class="name">${esc(g.collection)}</span><span class="muted">${esc(g.model||"")}</span></button><div class="price">${gramIcon()} ${g.price?fmt(g.price):g.best_offer?fmt(g.best_offer):"—"} <small>${esc(cur())}</small></div><div class="cardbuttons">${mine&&g.bundle?'<span class="muted">В составе набора</span>':mine?btn(g.listing?"Изменить":"Продать","sell",g.id,"accent")+(g.listing?btn("Снять","delist",g.id):btn(icon("more"),"detail",g.id,"icon-button")):btn("Купить","buy",g.id,"accent")+btn(uiIcon(state.cart.has(g.id)?"check":"plus"),"cart-add",g.id,"icon-button")}</div></div></article>`;
+ return `<article class="gift">${marketGiftPreview(g)}<div class="info"><button class="gift-title" data-action="detail" data-id="${esc(g.id)}"><span class="name">${esc(g.collection)}</span><span class="muted">${esc(g.model||"")}</span></button><div class="price">${gramIcon()} ${g.price?fmt(g.price):g.best_offer?fmt(g.best_offer):"—"} <small>${esc(cur())}</small></div><div class="cardbuttons">${mine&&g.bundle?'<span class="muted">В составе набора</span>':mine?btn(g.listing?"Изменить":"Продать","sell",g.id,"accent")+(g.listing?btn("Снять","delist",g.id):btn(icon("more"),"detail",g.id,"icon-button")):btn("Купить","buy",g.id,"accent")+btn(uiIcon(state.cart.has(g.id)?"check":"plus"),"cart-add",g.id,"icon-button")}</div></div></article>`;
 }
 function giftBackdrop(g){
  const rgb=v=>Number.isInteger(v)&&v>=0&&v<=0xffffff?"#"+v.toString(16).padStart(6,"0"):null;
@@ -919,7 +924,7 @@ function detail(g) {
   const mine = state.me?.inventory.some((x) => x.id === g.id);
   show(
     g.collection,
-    `<div class="detail">${art(g, false)}<div class="metric detail-price">${money(g.price)}</div><div class="panel"><div class="row"><span>Модель</span><b>${esc(g.model)}</b></div><div class="row"><span>Фон</span><b>${esc(g.backdrop)}</b></div><div class="row"><span>Символ</span><b>${esc(g.symbol)}</b></div>${g.seller?`<button class="text-action" data-action="seller-open" data-id="${esc(g.seller)}">Профиль продавца</button>`:""}<div class="row"><span>Floor коллекции</span><b>${money(g.floor)}</b></div></div>${btn("История цены","gift-analytics",g.id)}${mine && g.bundle ? '<p class="muted">Подарок заблокирован в наборе.</p>' : mine ? btn("Quick Sell", "quick-sell", g.id) + btn("Выставить / изменить цену", "sell", g.id, "accent") + btn("Передать в тестовом маркете", "send", g.id) : btn("Купить", "buy", g.id, "accent") + btn("Торг", "offer", g.id)}</div>`,
+    `<div class="detail">${marketGiftPreview(g, false)}<div class="metric detail-price">${money(g.price)}</div><div class="panel"><div class="row"><span>Модель</span><b>${esc(g.model)}</b></div><div class="row"><span>Фон</span><b>${esc(g.backdrop)}</b></div><div class="row"><span>Символ</span><b>${esc(g.symbol)}</b></div>${g.seller?`<button class="text-action" data-action="seller-open" data-id="${esc(g.seller)}">Профиль продавца</button>`:""}<div class="row"><span>Floor коллекции</span><b>${money(g.floor)}</b></div></div>${btn("История цены","gift-analytics",g.id)}${mine && g.bundle ? '<p class="muted">Подарок заблокирован в наборе.</p>' : mine ? btn("Quick Sell", "quick-sell", g.id) + btn("Выставить / изменить цену", "sell", g.id, "accent") + btn("Передать в тестовом маркете", "send", g.id) : btn("Купить", "buy", g.id, "accent") + btn("Торг", "offer", g.id)}</div>`,
   );
 }
 let purchaseQuote;
