@@ -919,7 +919,7 @@ function detail(g) {
   const mine = state.me?.inventory.some((x) => x.id === g.id);
   show(
     g.collection,
-    `<div class="detail">${art(g, false)}<div class="metric detail-price">${money(g.price)}</div><div class="panel"><div class="row"><span>Модель</span><b>${esc(g.model)}</b></div><div class="row"><span>Фон</span><b>${esc(g.backdrop)}</b></div><div class="row"><span>Символ</span><b>${esc(g.symbol)}</b></div>${g.seller?`<button class="text-action" data-action="seller-open" data-id="${esc(g.seller)}">Профиль продавца</button>`:""}<div class="row"><span>Floor коллекции</span><b>${money(g.floor)}</b></div></div>${mine && g.bundle ? '<p class="muted">Подарок заблокирован в наборе.</p>' : mine ? btn("Quick Sell", "quick-sell", g.id) + btn("Выставить / изменить цену", "sell", g.id, "accent") + btn("Передать в тестовом маркете", "send", g.id) : btn("Купить", "buy", g.id, "accent") + btn("Торг", "offer", g.id)}</div>`,
+    `<div class="detail">${art(g, false)}<div class="metric detail-price">${money(g.price)}</div><div class="panel"><div class="row"><span>Модель</span><b>${esc(g.model)}</b></div><div class="row"><span>Фон</span><b>${esc(g.backdrop)}</b></div><div class="row"><span>Символ</span><b>${esc(g.symbol)}</b></div>${g.seller?`<button class="text-action" data-action="seller-open" data-id="${esc(g.seller)}">Профиль продавца</button>`:""}<div class="row"><span>Floor коллекции</span><b>${money(g.floor)}</b></div></div>${btn("История цены","gift-analytics",g.id)}${mine && g.bundle ? '<p class="muted">Подарок заблокирован в наборе.</p>' : mine ? btn("Quick Sell", "quick-sell", g.id) + btn("Выставить / изменить цену", "sell", g.id, "accent") + btn("Передать в тестовом маркете", "send", g.id) : btn("Купить", "buy", g.id, "accent") + btn("Торг", "offer", g.id)}</div>`,
   );
 }
 let purchaseQuote;
@@ -1501,6 +1501,31 @@ document.addEventListener("click", async (e) => {
         modal.close();
         toast("Предложение отправлено");
         break;
+      case "counter":
+        inputSheet("Встречная цена","Цена в "+cur(),"counter-confirm",id);
+        break;
+      case "counter-confirm":
+        busy=true;await mutate("counter",{id,price:$("#value").value});modal.close();toast("Встречная цена отправлена");break;
+      case "negotiation-counter":
+        inputSheet("Встречная цена","Цена в "+cur(),"negotiation-counter-confirm",id);
+        break;
+      case "negotiation-counter-confirm":
+        busy=true;await mutate("negotiation-counter",{id,price:$("#value").value});modal.close();toast("Встречное предложение отправлено");break;
+      case "negotiation-accept":
+        show("Принять цену",btn("Подтвердить сделку","negotiation-accept-confirm",id,"accent"));
+        break;
+      case "negotiation-accept-confirm":
+        busy=true;await mutate("negotiation-accept",{id});modal.close();toast("Торг завершён");break;
+      case "negotiation-reject":
+        show("Отклонить встречное предложение",btn("Отклонить","negotiation-reject-confirm",id,"danger-action"));
+        break;
+      case "negotiation-reject-confirm":
+        busy=true;await mutate("negotiation-reject",{id});modal.close();toast("Предложение отклонено");break;
+      case "reject-offer":
+        show("Отклонить предложение",btn("Отклонить","reject-offer-confirm",id,"danger-action"));
+        break;
+      case "reject-offer-confirm":
+        busy=true;await mutate("reject-offer",{id});modal.close();toast("Предложение отклонено");break;
       case "accept":
         show(
           "Принять предложение",
@@ -1640,6 +1665,22 @@ document.addEventListener("click", async (e) => {
       case "favorites":
         cart("favorites");
         break;
+      case "referral-copy":
+        if(!navigator.clipboard?.writeText)throw Error("Буфер обмена недоступен");
+        await navigator.clipboard.writeText(id);toast("Реферальная ссылка скопирована");break;
+      case "subscription-new":
+        show("Новая подписка",`<div class="detail"><label>Коллекция<input id="sub-collection" maxlength="100" placeholder="Например, Plush Pepe"></label><label>Модель<input id="sub-model" maxlength="100"></label><label>Фон<input id="sub-backdrop" maxlength="100"></label><label>Узор<input id="sub-symbol" maxlength="100"></label><label>Максимальная цена (${esc(cur())})<input id="sub-max" type="number" min="0" step="0.000000001"></label><label>Редкость (если известна)<input id="sub-rarity" maxlength="100"></label>${btn("Создать подписку","subscription-create","","accent")}</div>`);
+        break;
+      case "subscription-create":
+        busy=true;await mutate("subscription-create",{collection:$("#sub-collection").value,model:$("#sub-model").value,backdrop:$("#sub-backdrop").value,symbol:$("#sub-symbol").value,maxPrice:$("#sub-max").value,rarity:$("#sub-rarity").value});modal.close();toast("Подписка создана");break;
+      case "subscription-delete":
+        busy=true;await mutate("subscription-delete",{id});toast("Подписка удалена");break;
+      case "gift-analytics": {
+        const data=await api("public/gifts/"+encodeURIComponent(id)+"/analytics");
+        const rows=(data.sales||[]).map(x=>`<div class="row"><span>${new Date(Number(x.created)).toLocaleString("ru")}</span><b>${money(x.price)}</b></div>`).join("");
+        show("История цены",`<div class="detail"><div class="row"><span>Минимальная цена сейчас</span><b>${data.floor==null?"Недостаточно данных":money(data.floor)}</b></div><h3>Подтверждённые продажи</h3>${rows||empty("Истории продаж пока нет","Показываются только реальные сделки MINION MARKET.")}</div>`);
+        break;
+      }
       case "support":
         show(
           "Поддержка",
