@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS journal(id TEXT PRIMARY KEY,kind TEXT NOT NULL,src TE
 CREATE TABLE IF NOT EXISTS gifts(id TEXT PRIMARY KEY,collection TEXT NOT NULL,number BIGINT NOT NULL,model TEXT NOT NULL,backdrop TEXT NOT NULL,symbol TEXT NOT NULL,art TEXT NOT NULL,owner TEXT NOT NULL REFERENCES users(id),UNIQUE(collection,number));
 CREATE TABLE IF NOT EXISTS listings(id TEXT PRIMARY KEY,gift TEXT REFERENCES gifts(id),seller TEXT REFERENCES users(id),price BIGINT NOT NULL CHECK(price>0),version BIGINT NOT NULL DEFAULT 1,status TEXT NOT NULL CHECK(status IN ('active','sold','cancelled')),created BIGINT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS one_listing ON listings(gift) WHERE status='active';
-CREATE TABLE IF NOT EXISTS offers(id TEXT PRIMARY KEY,gift TEXT REFERENCES gifts(id),buyer TEXT REFERENCES users(id),price BIGINT NOT NULL CHECK(price>0),status TEXT NOT NULL CHECK(status IN ('active','accepted','cancelled','expired')),expires BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS offers(id TEXT PRIMARY KEY,gift TEXT REFERENCES gifts(id),buyer TEXT REFERENCES users(id),seller TEXT NOT NULL REFERENCES users(id),price BIGINT NOT NULL CHECK(price>0),status TEXT NOT NULL CHECK(status IN ('active','accepted','cancelled','expired')),expires BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY,gift TEXT REFERENCES gifts(id),type TEXT NOT NULL,price BIGINT,created BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS ownership(id TEXT PRIMARY KEY,gift TEXT REFERENCES gifts(id),previous TEXT REFERENCES users(id),next TEXT REFERENCES users(id),ref TEXT,created BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS requests("user" TEXT,key TEXT,action TEXT,body TEXT,result TEXT,PRIMARY KEY("user",key));
