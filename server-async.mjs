@@ -240,7 +240,7 @@ const server = http.createServer(async (q, r) => {
       method = q.method;
     if (method === "GET" && Object.hasOwn(files, path)) {
       const section = requestUrl.searchParams.get("startapp");
-      const marketplaceHome = path === "/" && !demo && (!section || section === "market");
+      const marketplaceHome = path === "/" && (!section || section === "market");
       const f = marketplaceHome ? "markets.html" : files[path];
       r.writeHead(200, { "Content-Type": mime[f.split(".").at(-1)] });
       return r.end(readFileSync(new URL("public/" + f, import.meta.url)));

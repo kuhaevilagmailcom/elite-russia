@@ -17,7 +17,7 @@ with sync_playwright() as p:
             response=page.request.get(BASE+asset)
             assert response.ok and response.headers['content-type']==mime, f'{asset}: {response.status} {response.headers}'
         assert '#30A1F5' in page.request.get(BASE+'/gram.svg').text()
-        page.goto(BASE,wait_until='domcontentloaded');page.locator('.reference-banner').wait_for()
+        page.goto(BASE+'/account?startapp=home',wait_until='domcontentloaded');page.locator('.reference-banner').wait_for()
         # The verified public catalog is available without Telegram login; it contains metadata only.
         public_catalog=page.request.get(BASE+'/api/v1/public/collectibles')
         assert public_catalog.ok, f'Public collectible catalog requires no login: {public_catalog.status}'

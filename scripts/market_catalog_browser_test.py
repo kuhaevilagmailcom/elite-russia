@@ -49,7 +49,7 @@ def main():
         if key in os.environ
     }
     env.update(
-        APP_ENV="restricted",
+        APP_ENV="development",
         APP_URL=base,
         PORT=str(port),
         BIND_HOST="127.0.0.1",

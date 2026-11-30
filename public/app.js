@@ -52,8 +52,18 @@ const state = {
   walletBalanceError: "",
   walletBalanceLoading: false,
   config: { demo: true },
-  token: sessionStorage.getItem("mm-session") || "",
+  token: readSession(),
 };
+function readSession() {
+  try { return sessionStorage.getItem("mm-session") || ""; } catch { return ""; }
+}
+function rememberSession(token) {
+  state.token = token;
+  try {
+    if (token) sessionStorage.setItem("mm-session", token);
+    else sessionStorage.removeItem("mm-session");
+  } catch {}
+}
 const cur = () =>
   `${state.config.demo ? "TEST " : ""}${state.config.currency || "GRAM"}`;
 let tonUI;
@@ -124,24 +134,20 @@ async function api(path, options = {}) {
       ...options.headers,
     },
   });
-  const data = await res.json();
-  if (!res.ok) throw Error(data.error || "Ошибка сервера");
+  const data = await res.json().catch(() => null);
+  if (!res.ok || data === null) {
+    const error = Error(data?.error || "Сервис временно недоступен");
+    error.status = res.status;
+    throw error;
+  }
   return data;
 }
 async function reload() {
-  [
-    state.market,
-    state.activity,
-    state.orderbook,
-    state.bundles,
-    state.analytics,
-  ] = await Promise.all([
-    api("market"),
-    api("activity"),
-    api("orderbook"),
-    api("bundles"),
-    api("analytics"),
-  ]);
+  const resources = ["market", "activity", "orderbook", "bundles", "analytics"];
+  const results = await Promise.allSettled(resources.map(name => api(name)));
+  results.forEach((result, index) => {
+    if (result.status === "fulfilled") state[resources[index]] = result.value;
+  });
   // The storefront is public: load verified Telegram gift metadata without a session.
   try {
     const collectibles = await api("public/collectibles");
@@ -186,10 +192,11 @@ async function reload() {
         if(state.walletConnection) await refreshWalletBalance(true);
       }
     } catch (e) {
-      state.token = "";
-      state.me = null;
-      state.personalGifts = [];
-      sessionStorage.removeItem("mm-session");
+      if (e.status === 401) {
+        rememberSession("");
+        state.me = null;
+        state.personalGifts = [];
+      }
     }
   }
 }
@@ -764,7 +771,7 @@ function render() {
     : state.walletBalance
       ? `<b>${fmt(state.walletBalance.balanceNano)} TON</b>`
       : `${gramIcon()}<b>${walletLabel()}</b>`;
-  app.innerHTML=`<div class="shell reference-shell page-${esc(state.page)}"><header class="reference-top">${state.config.demo ? '<button class="reference-brand" data-action="nav" data-id="home" aria-label="MINION MARKET — на главную"><img class="reference-brand-logo" src="/minion-logo.webp" alt="" width="36" height="36"><span>Minion <span class="brand-market">Market</span></span></button>' : '<a class="reference-brand" href="/markets" aria-label="MINION MARKET — открыть каталог"><img class="reference-brand-logo" src="/minion-logo.webp" alt="" width="36" height="36"><span>Minion <span class="brand-market">Market</span></span></a>'}<button class="reference-balance" data-action="wallet" aria-label="Баланс и кошелёк">${headerBalance}</button><button class="top-cart" data-action="cart" aria-label="Корзина">${icon("cart")}${state.cart.size?`<sup>${state.cart.size}</sup>`:""}</button></header>${["home","market","giveaways"].includes(state.page)?`<div class="reference-shortcuts">${[["market","market","Маркет"],["offers","offers","Офферы"],["giveaways","giveaways","Розыгрыши"]].map(([route,i,label])=>`<button class="${state.page===route?"active":""}" data-action="${route==="offers"?"open-offers":"nav"}" data-id="${route}" title="${label}" aria-label="${label}">${icon(i)}<span>${label}</span></button>`).join("")}</div>`:""}<div class="reference-status"><b>${state.config.demo?"TEST":"PREVIEW"}</b> · ${state.config.demo?"Тестовые подарки и средства":"Реальные сделки пока отключены"}</div><main class="page-content${shouldAnimate?" page-enter":""}" id="main-content">${page()}</main></div><nav class="nav reference-nav" aria-label="Основная навигация">${[["home","Маркет"],["inventory","Мои подарки"],["crash","Crash"],["sales","Продажи"],["profile","Профиль"]].map(([n,label])=>`<button data-action="nav" data-id="${n}" class="${state.page===n?"active":""}" ${state.page===n?'aria-current="page"':""}>${icon(n)}<span>${label}</span></button>`).join("")}</nav>`;
+  app.innerHTML=`<div class="shell reference-shell page-${esc(state.page)}"><header class="reference-top">${'<a class="reference-brand" href="/" aria-label="MINION MARKET — открыть каталог"><img class="reference-brand-logo" src="/minion-logo.webp" alt="" width="36" height="36"><span>Minion <span class="brand-market">Market</span></span></a>'}<button class="reference-balance" data-action="wallet" aria-label="Баланс и кошелёк">${headerBalance}</button><button class="top-cart" data-action="cart" aria-label="Корзина">${icon("cart")}${state.cart.size?`<sup>${state.cart.size}</sup>`:""}</button></header>${["home","market","giveaways"].includes(state.page)?`<div class="reference-shortcuts">${[["market","market","Маркет"],["offers","offers","Офферы"],["giveaways","giveaways","Розыгрыши"]].map(([route,i,label])=>`<button class="${state.page===route?"active":""}" data-action="${route==="offers"?"open-offers":"nav"}" data-id="${route}" title="${label}" aria-label="${label}">${icon(i)}<span>${label}</span></button>`).join("")}</div>`:""}<div class="reference-status"><b>${state.config.demo?"TEST":"PREVIEW"}</b> · ${state.config.demo?"Тестовые подарки и средства":"Реальные сделки пока отключены"}</div><main class="page-content${shouldAnimate?" page-enter":""}" id="main-content">${page()}</main></div><nav class="nav reference-nav" aria-label="Основная навигация">${[["home","Маркет"],["inventory","Мои подарки"],["crash","Crash"],["sales","Продажи"],["profile","Профиль"]].map(([n,label])=>`<button data-action="nav" data-id="${n}" class="${state.page===n?"active":""}" ${state.page===n?'aria-current="page"':""}>${icon(n)}<span>${label}</span></button>`).join("")}</nav>`;
 
   observeGiftMedia(app);
   if(state.page==="crash"){
@@ -1104,8 +1111,7 @@ document.addEventListener("click", async (e) => {
           method: "POST",
           body: JSON.stringify({ demo: true, account: id }),
         });
-        state.token = result.token;
-        sessionStorage.setItem("mm-session", state.token);
+        rememberSession(result.token);
         state.cart.clear();
         await reload();
         modal.close();
@@ -1624,8 +1630,7 @@ async function init() {
             state.config.demo ? { demo: true } : { initData },
           ),
         });
-        state.token = result.token;
-        sessionStorage.setItem("mm-session", state.token);
+        rememberSession(result.token);
         await reload();
       }
     }

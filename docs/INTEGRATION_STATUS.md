@@ -9,7 +9,7 @@
 
 
 - External gift listings: Portals, MRKT and Tonnel read-only adapters plus the `/api/v1/external-markets` endpoint are integrated. All deterministic adapter tests in `tests/external-markets.test.mjs` passed in GitHub Actions. Live source availability and partner credentials remain unverified.
-- External catalog UI: `/` in restricted mode and `/markets` serve the catalog; `/account?startapp=inventory` serves the existing Mini App. The catalog links to source marketplaces and does not perform purchases or custody changes.
+- External catalog UI: `/` and `/markets` serve the catalog in all modes; `/account?startapp=home|market|inventory` serves the existing Mini App screens. The catalog links to source marketplaces and does not perform purchases or custody changes.
 - Gift animation: uses the already vendored Lottie Light player with SVG rendering; no additional runtime dependency was introduced.
 
 - Catalog browser QA: Playwright Chromium regression passed with a mocked external feed at 320, 390, 768 and 1440 px, including search, filters, favourites, details, stale-source handling and the `/account` handoff. The repository's existing Chromium/WebKit browser suite and Docker build also passed in the same CI run.

@@ -14,9 +14,9 @@ npm ci
 node --env-file=.env --experimental-sqlite server-async.mjs
 ```
 
-- Demo Mini App: `http://localhost:3000/` (development mode)
-- External gift catalog: `http://localhost:3000/markets`
-- Restricted-mode home: `http://localhost:3000/` (external catalog)
+- External gift catalog: `http://localhost:3000/` or `/markets` (all modes)
+- Existing Mini App demo: `http://localhost:3000/account?startapp=home`
+- Internal trading screens: `http://localhost:3000/account?startapp=market`
 - Account and personal inventory: `http://localhost:3000/account?startapp=inventory`
 - Admin: `http://localhost:3000/admin`
 - Liveness: `http://localhost:3000/health`
