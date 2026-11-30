@@ -372,6 +372,14 @@ const server = http.createServer(async (q, r) => {
       const achievements = achievementRows.map(x=>({id:x.code,title:achievementTitles[x.code]||x.code}));
       return json(r,200,{seller:{id:seller.id,name:seller.name,createdAt:seller.created||null},stats:{completedSales:sold,activeListings:listings.length},achievements,listings});
     }
+    const publicGiftMatch = method === "GET" && path.match(/^\/api\/v1\/public\/gifts\/([A-Za-z0-9_-]{1,120})$/);
+    if (publicGiftMatch) {
+      const row = await market.get("SELECT g.*,l.id listing,l.price,l.version,l.seller,gm.payload metadata FROM gifts g LEFT JOIN listings l ON l.gift=g.id AND l.status='active' LEFT JOIN gift_metadata gm ON gm.gift=g.id WHERE g.id=?",publicGiftMatch[1]);
+      if(!row)return json(r,404,{error:"Подарок не найден"});
+      const {owner,metadata,...gift}=row;
+      const floor=await market.get("SELECT MIN(l.price) AS price FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=?",gift.collection);
+      return json(r,200,{...gift,...(metadata?JSON.parse(metadata):{}),floor:floor?.price??null});
+    }
     const publicGiftAnalyticsMatch = method === "GET" && path.match(/^\/api\/v1\/public\/gifts\/([A-Za-z0-9_-]{1,120})\/analytics$/);
     if (publicGiftAnalyticsMatch) {
       const gift = await market.get("SELECT id,collection,number FROM gifts WHERE id=?", publicGiftAnalyticsMatch[1]);
