@@ -591,11 +591,11 @@ const server = http.createServer(async (q, r) => {
           u.id,
         ),
         offers: await market.all(
-          "SELECT o.*,g.owner,g.collection,g.number FROM offers o JOIN gifts g ON g.id=o.gift WHERE (o.buyer=? OR g.owner=?) ORDER BY o.expires DESC",
+          "SELECT o.*,g.owner,g.collection,g.number FROM offers o JOIN gifts g ON g.id=o.gift WHERE (o.buyer=? OR o.seller=?) ORDER BY o.expires DESC",
           u.id,
           u.id,
         ),
-        offerRounds: await market.all("SELECT r.*,o.gift,o.buyer,g.owner AS seller,g.collection,g.number FROM offer_rounds r JOIN offers o ON o.id=r.offer_id JOIN gifts g ON g.id=o.gift WHERE o.buyer=? OR g.owner=? ORDER BY r.created DESC LIMIT 100",u.id,u.id),
+        offerRounds: await market.all("SELECT r.*,o.gift,o.buyer,o.seller AS seller,g.owner AS current_owner,g.collection,g.number FROM offer_rounds r JOIN offers o ON o.id=r.offer_id JOIN gifts g ON g.id=o.gift WHERE o.buyer=? OR o.seller=? ORDER BY r.created DESC LIMIT 100",u.id,u.id),
         subscriptions: await market.all("SELECT * FROM smart_subscriptions WHERE user=? ORDER BY created DESC",u.id),
         referral: await market.referralInfo(u.id),
         personalAnalytics: await market.personalAnalytics(u.id),
