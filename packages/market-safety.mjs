@@ -1,3 +1,4 @@
+import {marketFee, MARKET_FEE_BPS} from './market-fee.mjs';
 import { randomUUID, createHash } from "node:crypto";
 export const hashToken = (t) => createHash("sha256").update(t).digest("hex");
 export function environment(env) {
@@ -108,7 +109,9 @@ export function quote(m, u, id, version) {
     gift: l.gift,
     version: String(l.version),
     price: String(l.price),
-    fee: String((l.price * 2n) / 100n),
+    fee: String(marketFee(l.price)),
+    feeBps: MARKET_FEE_BPS,
+    sellerProceeds: String(l.price - marketFee(l.price)),
     total: String(l.price),
     currency: "TEST",
     expires: Date.now() + 120000,

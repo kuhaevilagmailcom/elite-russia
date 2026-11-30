@@ -1,3 +1,4 @@
+import {MARKET_FEE_BPS} from './packages/market-fee.mjs';
 // GENERATED from server.mjs
 import { beta2Routes } from "./packages/beta2-routes.mjs";
 import { LedgerV2 } from "./packages/database/ledger-v2.mjs";
@@ -304,6 +305,7 @@ const server = http.createServer(async (q, r) => {
         appUrl: url,
         network: env.TON_NETWORK === "mainnet" ? "mainnet" : "testnet",
         currency: env.MARKET_CURRENCY || "GRAM",
+        marketFeeBps: MARKET_FEE_BPS,
         integrations: {
           telegramBot: health.bot.status,
           custody: health.custody.status,

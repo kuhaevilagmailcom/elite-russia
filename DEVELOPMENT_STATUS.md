@@ -149,3 +149,7 @@ Integrated the Portals/MRKT/Tonnel read-only listing adapter, public catalog pag
 
 ## Unified first-party storefront (2026-11-30)
 Baseline main CI 46386234913 passed. Both server entry points now serve the original MINION app for `/`, `/?startapp=market` and `/markets`. Browser regression checks the shared shell and absence of external catalog requests. Legacy external adapter code remains isolated for now; no live finance or custody changes. Branch CI pending.
+
+
+## First-party storefront and centralized 1% fee (2026-11-30)
+PR #43 was merged after successful CI runs 46421995356 and 46421985414. The new branch centralizes the TEST trading fee at 100 basis points, applies integer rounding down to the minimum unit, uses the same calculation for single and bundle settlement and quotes, and publishes the rate in config for preview display. The quote separates buyer total, marketplace fee and seller proceeds. Telegram/network transfers do not occur in TEST. Added sync and async regression tests. New CI pending; no real finance or custody changes.
