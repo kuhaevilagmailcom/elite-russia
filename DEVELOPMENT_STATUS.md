@@ -17,6 +17,9 @@ Date: 2026-11-25. Release candidate; not approved for mainnet or real custody.
 | Real GRAM finance | DISABLED | No scanner/signer/withdrawal reconciliation; must remain disabled |
 | Gift custody movement | DISABLED | Observation-only adapter; no ownership credit or transfer worker |
 
+## First-party navigation and shopping cart (2026-11-30)
+Branch proposal: main storefront shows only listings (TEST clearly labeled), with Telegram metadata accessible separately from the profile. Three primary tabs, secondary screens accessible from profile, full-page basket and favorites with stale-listing/insufficient-TEST-balance checks, and requested palette. Browser regression updated; CI pending. No financial or custody enablement.
+
 ## Final interface and local-test package (2026-11-25)
 Local Manrope fonts and license, user-supplied MINION artwork and gift banner, local SVG/GRAM assets, four-section navigation, responsive home/collections/sorting, unified money display, loading/transition/feedback polish, and keyboard/backdrop/swipe sheet closing. Browser QA waits for settled animations before screenshots and checks viewport overflow, local asset MIME types, reduced motion and all primary screens. The one-click launcher explicitly starts 127.0.0.1 development mode with finance and custody gates off. Real Telegram connectivity, external wallet interaction, live finance and custody remain unverified/disabled.
 
