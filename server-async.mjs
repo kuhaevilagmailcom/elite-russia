@@ -20,6 +20,7 @@ import {
 } from "./packages/market-safety.mjs";
 import { TelegramAPI } from "./packages/telegram.mjs";
 import { TelegramBotService } from "./packages/telegram-bot.mjs";
+import { CustodyPipeline } from "./packages/custody/pipeline.mjs";
 import { normalizedEnv } from "./packages/runtime-config.mjs";
 import { createExternalMarkets } from "./packages/external-markets.mjs";
 const env = normalizedEnv(),
@@ -46,6 +47,7 @@ const repo =
       );
 const market = new AsyncMarket(repo, demo);
 await market.initialize();
+const custodyPipeline = new CustodyPipeline({market,api:env.TELEGRAM_BOT_TOKEN?new TelegramAPI(env.TELEGRAM_BOT_TOKEN):null,connectionId:env.TELEGRAM_CUSTODY_CONNECTION_ID,ownerId:env.TELEGRAM_CUSTODY_OWNER_ID,enabled:false});
 const ledger = await new LedgerV2(market).initialize();
 const beta2 = await beta2Routes(repo, env, demo);
 // Invalidate old plaintext session tokens during upgrade; only digests remain in storage.
@@ -147,6 +149,7 @@ async function maintenance() {
     await market.run("DELETE FROM sessions WHERE expires<?", Date.now());
     await market.run("DELETE FROM auth_replay WHERE expires<?", Date.now());
     health.ledger = await ledger.reconcile();
+    if(!demo&&env.TELEGRAM_CUSTODY_CONNECTION_ID&&env.TELEGRAM_CUSTODY_OWNER_ID){try{const evidence=await custodyPipeline.reconcile();custody=evidence.items;await snapshot("custody",custody);health.custody={status:"OBSERVE_ONLY",checkedAt:evidence.checkedAt,items:evidence.items.length,automationEnabled:false,transferAllowed:evidence.transferAllowed};}catch(e){health.custody={status:"ERROR",reason:String(e.message||"Custody scan failed").slice(0,300),checkedAt:Date.now()};}}
   } catch {
     health.ledger = { ok: false, issues: ["Maintenance failed"] };
   }
@@ -235,13 +238,10 @@ async function integrations() {
     });
     if (env.TELEGRAM_CUSTODY_CONNECTION_ID && env.TELEGRAM_CUSTODY_OWNER_ID)
       await check("custody", async () => {
-        custody = (
-          await api.custody(
-            env.TELEGRAM_CUSTODY_CONNECTION_ID,
-            env.TELEGRAM_CUSTODY_OWNER_ID,
-          )
-        ).items;
-        await snapshot("custody", custody);
+        const evidence=await custodyPipeline.reconcile();
+        custody=evidence.items;
+        await snapshot("custody",custody);
+        health.custody={status:"OBSERVE_ONLY",checkedAt:evidence.checkedAt,items:evidence.items.length,automationEnabled:false,transferAllowed:evidence.transferAllowed};
       });
     return health;
   } finally {
@@ -305,7 +305,9 @@ const server = http.createServer(async (q, r) => {
       if (!bot) return json(r, 503, { error: "Telegram bot not configured" });
       if (!bot.accepts(q.headers["x-telegram-bot-api-secret-token"]))
         return json(r, 403, { error: "Invalid webhook secret" });
-      await bot.handle(await body(q));
+      const update=await body(q);
+      await custodyPipeline.handleUpdate(update);
+      await bot.handle(update);
       return json(r, 200, { ok: true });
     }
     if (!path.startsWith("/api/v1/"))
@@ -323,6 +325,7 @@ const server = http.createServer(async (q, r) => {
         flags,
         liveFinance: false,
         custody: env.TELEGRAM_CUSTODY_USERNAME || null,
+        custodyAutomation: false,
         appUrl: url,
         network: env.TON_NETWORK === "mainnet" ? "mainnet" : "testnet",
         currency: env.MARKET_CURRENCY || "GRAM",
@@ -531,6 +534,10 @@ const server = http.createServer(async (q, r) => {
         hashToken(q.headers.authorization.slice(7)),
       );
       return json(r, 200, { ok: true });
+    }
+    if (path === "/api/v1/custody/withdraw" && method === "POST") {
+      const b=await body(q);
+      return json(r,200,await custodyPipeline.requestWithdrawal(u.id,b.gift,b.destination,q.headers["idempotency-key"]));
     }
     if (path === "/api/v1/quote" && method === "POST") {
       checkAction(flags, "buy");
