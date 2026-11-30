@@ -64,7 +64,7 @@ export class CustodyPipeline {
         const gift=await this.market.get("SELECT owner,collection,number FROM gifts WHERE id=?",giftId);
         if(!gift||gift.owner!==sender||gift.collection!==meta.collection||Number(gift.number)!==Number(meta.number))throw Error("Gift inventory credit conflict");
         await this.market.run("INSERT INTO gift_metadata VALUES (?,?,?) ON CONFLICT(gift) DO UPDATE SET payload=excluded.payload,checked=excluded.checked",giftId,JSON.stringify(payload),Date.now());
-        await this.market.run("INSERT INTO custody_assets VALUES (?,?,?,?,?,?,?)",giftId,this.connectionId,item.ownedGiftId,sender,"held",Date.now());
+        await this.market.run("INSERT INTO custody_assets VALUES (?,?,?,?,?,?)",giftId,this.connectionId,item.ownedGiftId,sender,"held",Date.now());
         await this.market.run("UPDATE custody_deposits SET gift=?,status='credited',updated=? WHERE connection=? AND owned_id=?",giftId,Date.now(),this.connectionId,item.ownedGiftId);
         await this.market.notify(sender,"Коллекционный подарок поступил в «Мои подарки»: "+meta.collection+" #"+meta.number);
         return true;
