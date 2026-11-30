@@ -530,7 +530,7 @@ function offersContent() {
  const active=state.me?.offers||[];
  const rounds=state.me?.offerRounds||[];
  const offerRows=active.map(o=>{
-  const seller=o.owner===user;
+  const seller=o.seller===user;
   const actions=o.status!=="active"?"":seller?btn("Принять","accept",o.id,"accent")+btn("Встречная цена","counter",o.id)+btn("Отклонить","reject-offer",o.id):btn("Отменить","cancel",o.id);
   return '<div class="row"><div><b>'+esc(o.collection)+' #'+esc(o.number)+'</b><div class="muted">'+(seller?'Входящее предложение':'Ваше предложение')+' · '+esc(o.status)+' · '+money(o.price)+'</div></div><div class="offer-actions">'+actions+'</div></div>';
  }).join("");
