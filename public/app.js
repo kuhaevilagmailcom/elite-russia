@@ -500,7 +500,7 @@ function quickSell(g) {
   if (direct && (!o || BigInt(direct.price) >= BigInt(o.price))) {
     show(
       "Quick Sell",
-      `<div class="detail"><b>${esc(g.collection)} #${esc(g.number)}</b><div class="metric">${money(direct.price)}</div><p>К получению: ${money(BigInt(direct.price) - (BigInt(direct.price) * 2n) / 100n)}</p>${btn("Подтвердить продажу", "accept", direct.id, "accent")}</div>`,
+      `<div class="detail"><b>${esc(g.collection)} #${esc(g.number)}</b><div class="metric">${money(direct.price)}</div><p>К получению: ${money(BigInt(direct.price) - marketFeePreview(direct.price))}</p>${btn("Подтвердить продажу", "accept", direct.id, "accent")}</div>`,
     );
     return;
   }
@@ -510,7 +510,7 @@ function quickSell(g) {
   }
   show(
     "Quick Sell",
-    `<div class="detail"><b>${esc(g.collection)} #${esc(g.number)}</b><div class="metric">${money(o.price)}</div><p>К получению: ${money(BigInt(o.price) - (BigInt(o.price) * 2n) / 100n)}</p><input id="book-gift" type="hidden" value="${esc(g.id)}">${btn("Подтвердить продажу", "book-confirm", o.id, "accent")}</div>`,
+    `<div class="detail"><b>${esc(g.collection)} #${esc(g.number)}</b><div class="metric">${money(o.price)}</div><p>К получению: ${money(BigInt(o.price) - marketFeePreview(o.price))}</p><input id="book-gift" type="hidden" value="${esc(g.id)}">${btn("Подтвердить продажу", "book-confirm", o.id, "accent")}</div>`,
   );
 }
 let quotedBundle = null,
@@ -519,6 +519,7 @@ function offersContent() {
   return `<div class="panel"><h3>Мои предложения</h3>${(state.me?.offers || []).map((o) => `<div class="row"><div><b>${esc(o.collection)} #${esc(o.number)}</b><div class="muted">${esc(o.status)} · ${money(o.price)}</div></div>${o.status === "active" ? (o.buyer === state.me.user.id ? btn("Отменить", "cancel", o.id) : btn("Принять", "accept", o.id, "accent")) : ""}</div>`).join("") || empty("Нет предложений", "Создайте оффер на понравившийся подарок")}</div>`;
 }
 function gramIcon(){return '<img class="gram-icon" src="/gram.svg" alt="" width="20" height="20" loading="lazy">'}
+function marketFeePreview(value){const bps=state.config.marketFeeBps;if(!Number.isInteger(bps)||bps<0||bps>10000)throw Error("Комиссия недоступна");return BigInt(value)*BigInt(bps)/10000n;}
 function money(value){return `<span class="money">${gramIcon()}<span>${fmt(value)}</span><small>${esc(cur())}</small></span>`;}
 function giftBoxIcon(){return icon("gift")}
 function searchBar(id,placeholder,value=""){
@@ -878,7 +879,7 @@ async function confirmBuy(g) {
   });
   show(
     "Подтверждение покупки",
-    `<div class="detail">${art(g, false)}<b>${esc(g.collection)} #${esc(g.number)}</b><div class="row"><span>Итого</span><b>${money(purchaseQuote.total)}</b></div><div class="row"><span>Комиссия продавца</span><b>${money(purchaseQuote.fee)}</b></div><div class="row"><span>Баланс</span><b>${money(state.me?.balance.available || 0)}</b></div><p class="muted">Котировка действует 2 минуты. Изменение цены требует нового подтверждения.</p>${btn("Подтвердить покупку", "buy-confirm", g.id, "accent")}</div>`,
+    `<div class="detail">${art(g, false)}<b>${esc(g.collection)} #${esc(g.number)}</b><div class="row"><span>Стоимость подарка</span><b>${money(purchaseQuote.price)}</b></div><div class="row"><span>Итого к оплате</span><b>${money(purchaseQuote.total)}</b></div><div class="row"><span>Комиссия продавца (${esc(purchaseQuote.feeBps / 100)}%)</span><b>${money(purchaseQuote.fee)}</b></div><div class="row"><span>Продавец получает</span><b>${money(purchaseQuote.sellerProceeds)}</b></div><p class="muted">TEST: передача Telegram и сетевая операция не выполняются.</p><div class="row"><span>Баланс</span><b>${money(state.me?.balance.available || 0)}</b></div><p class="muted">Котировка действует 2 минуты. Изменение цены требует нового подтверждения.</p>${btn("Подтвердить покупку", "buy-confirm", g.id, "accent")}</div>`,
   );
 }
 function cart() {
@@ -1186,7 +1187,7 @@ document.addEventListener("click", async (e) => {
         const gs = matching(o);
         show(
           "Продать в заявку",
-          `<div class="detail"><div class="metric">${money(o.price)}</div><p>К получению: ${money(BigInt(o.price) - (BigInt(o.price) * 2n) / 100n)}</p>${gs.length ? `<label>Выберите подарок<select id="book-gift">${gs.map((g) => `<option value="${esc(g.id)}">${esc(g.collection)} #${esc(g.number)}</option>`).join("")}</select></label>${btn("Подтвердить продажу", "book-confirm", id, "accent")}` : empty("Нет подходящих подарков")}</div>`,
+          `<div class="detail"><div class="metric">${money(o.price)}</div><p>К получению: ${money(BigInt(o.price) - marketFeePreview(o.price))}</p>${gs.length ? `<label>Выберите подарок<select id="book-gift">${gs.map((g) => `<option value="${esc(g.id)}">${esc(g.collection)} #${esc(g.number)}</option>`).join("")}</select></label>${btn("Подтвердить продажу", "book-confirm", id, "accent")}` : empty("Нет подходящих подарков")}</div>`,
         );
         break;
       }
@@ -1391,7 +1392,7 @@ document.addEventListener("click", async (e) => {
       case "sell":
         inputSheet(
           "Выставить подарок",
-          "Цена в " + cur() + " · комиссия продавца 2%",
+          "Цена в " + cur() + " · комиссия продавца " + (state.config.marketFeeBps / 100) + "%",
           "sell-confirm",
           id,
           g.price ? fmt(g.price) : "",

@@ -1,3 +1,4 @@
+import {MARKET_FEE_BPS} from './packages/market-fee.mjs';
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -290,6 +291,7 @@ const server = http.createServer(async (q, r) => {
         appUrl: url,
         network: "testnet",
         currency: env.MARKET_CURRENCY || "GRAM",
+        marketFeeBps: MARKET_FEE_BPS,
         integrations: {
           telegramBot: health.bot.status,
           custody: health.custody.status,
