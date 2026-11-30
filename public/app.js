@@ -469,7 +469,7 @@ function bookContent() {
   return `<div class="panel"><div class="row"><h3>Заявки на коллекции</h3>${btn("+ Заявка", "book-new", "", "accent")}</div>${state.orderbook.map((o) => `<div class="row"><div><b>${esc(o.collection)}</b><div class="muted">${esc([o.model, o.backdrop, o.symbol].filter(Boolean).join(" · ") || "Любые атрибуты")} · осталось ${esc(o.remaining)}</div><b>${money(o.price)}</b></div>${own.has(o.id) ? btn("Отменить", "book-cancel", o.id) : btn("Продать", "book-fill", o.id)}</div>`).join("") || empty("Нет заявок на коллекции")}</div>`;
 }
 function bundleContent() {
-  return `<div class="panel"><div class="row"><h3>Наборы подарков</h3>${btn("+ Создать", "bundle-new", "", "accent")}</div></div><div class="grid">${state.bundles
+  return `<div class="panel"><div class="row"><h3>Коллекции подарков</h3>${btn("+ Создать", "bundle-new", "", "accent")}</div></div><div class="grid">${state.bundles
     .map(
       (b) =>
         `<article class="gift"><div class="bundle-art">${b.gifts
@@ -477,11 +477,11 @@ function bundleContent() {
           .map((g) => art(g, false))
           .join(
             "",
-          )}</div><div class="info"><b>Набор · ${b.gifts.length} подарков</b><div class="muted">${esc(b.gifts.map((g) => g.collection).join(", "))}</div><div class="price">${money(b.price)}</div>${state.me?.ownBundles.includes(b.id) ? btn("Расформировать", "bundle-cancel", b.id) : btn("Купить коллекцию", "bundle-detail", b.id, "accent")}</div></article>`,
+          )}</div><div class="info"><b>Коллекция · ${b.gifts.length} подарков</b><div class="muted">${esc(b.gifts.map((g) => g.collection).join(", "))}</div><div class="price">${money(b.price)}</div>${state.me?.ownBundles.includes(b.id) ? btn("Снять коллекцию", "bundle-cancel", b.id) : btn("Купить коллекцию", "bundle-detail", b.id, "accent")}</div></article>`,
     )
     .join(
       "",
-    )}</div>${state.bundles.length ? "" : empty("Нет активных наборов")}`;
+    )}</div>${state.bundles.length ? "" : empty("Нет активных коллекций")}`;
 }
 function matching(o) {
   return (state.me?.inventory || []).filter(
@@ -1307,7 +1307,7 @@ document.addEventListener("click", async (e) => {
         break;
       case "bundle-detail": {
         const b = state.bundles.find((x) => x.id === id);
-        if (!b) throw Error("Набор недоступен");
+        if (!b) throw Error("Коллекция недоступна");
         quotedBundle = b;
         show(
           "Купить коллекцию",
@@ -1324,7 +1324,7 @@ document.addEventListener("click", async (e) => {
         break;
       case "bundle-cancel":
         show(
-          "Расформировать набор",
+          "Снять коллекцию набор",
           btn("Подтвердить", "bundle-cancel-confirm", id, "accent"),
         );
         break;
@@ -1332,7 +1332,7 @@ document.addEventListener("click", async (e) => {
         busy = true;
         await mutate("bundle-cancel", { id });
         modal.close();
-        toast("Набор расформирован");
+        toast("Коллекция снята");
         break;
       case "cart-partial":
         busy = true;
