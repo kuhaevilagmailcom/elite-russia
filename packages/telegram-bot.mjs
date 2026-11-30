@@ -5,7 +5,7 @@ export const BOT_COMMANDS = [
   { command: "market", description: "Маркет" },
   { command: "inventory", description: "Мои подарки" },
   { command: "wallet", description: "Кошелёк" },
-  { command: "offers", description: "Офферы" },
+  { command: "offers", description: "Торг" },
   { command: "giveaways", description: "Розыгрыши" },
   { command: "profile", description: "Профиль" },
   { command: "support", description: "Поддержка" },
@@ -49,7 +49,7 @@ export class TelegramBotService {
     });
     const webhook = {
       url: `${this.appUrl}/telegram/webhook`,
-      allowed_updates: ["message"],
+      allowed_updates: ["message","business_connection","business_message","edited_business_message","deleted_business_messages"],
     };
     if (this.webhookSecret) webhook.secret_token = this.webhookSecret;
     await this.api.call("setWebhook", webhook);
@@ -60,11 +60,16 @@ export class TelegramBotService {
     return !this.webhookSecret || secret === this.webhookSecret;
   }
 
+  async sendNotification(chatId, message, appUrl) {
+    await this.api.call("sendMessage", { chat_id: chatId, text: "MINION MARKET\n\n" + String(message).slice(0,3500), reply_markup: { inline_keyboard: [[{ text: "Открыть MINION MARKET", web_app: { url: appUrl } }]] } });
+  }
+
   async handle(update) {
     const message = update?.message;
     if (message?.chat?.type !== "private" || !message.text?.startsWith("/"))
       return false;
-    const route = commandRoute(message.text);
+    const referral = message.text.match(/^\/start(?:@\w+)?\s+ref_([A-Za-z0-9]{6,32})/i);
+    const route = referral ? "ref_" + referral[1] : commandRoute(message.text);
     const url = `${this.appUrl}/?startapp=${encodeURIComponent(route)}`;
     await this.api.call("sendMessage", {
       chat_id: message.chat.id,
