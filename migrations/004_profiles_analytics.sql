@@ -1,0 +1,5 @@
+BEGIN;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_url TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS inventory_snapshots("user" TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,total BIGINT NOT NULL,valued_count BIGINT NOT NULL,unvalued_count BIGINT NOT NULL,created BIGINT NOT NULL,PRIMARY KEY("user",day));
+CREATE TABLE IF NOT EXISTS notification_targets(id TEXT PRIMARY KEY REFERENCES notification_outbox(id),target TEXT NOT NULL);
+COMMIT;

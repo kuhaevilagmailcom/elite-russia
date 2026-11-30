@@ -20,6 +20,7 @@ import {
 } from "./packages/market-safety.mjs";
 import { TelegramAPI } from "./packages/telegram.mjs";
 import { TelegramBotService } from "./packages/telegram-bot.mjs";
+import { CustodyPipeline } from "./packages/custody/pipeline.mjs";
 import { normalizedEnv } from "./packages/runtime-config.mjs";
 import { createExternalMarkets } from "./packages/external-markets.mjs";
 const env = normalizedEnv(),
@@ -46,6 +47,7 @@ const repo =
       );
 const market = new AsyncMarket(repo, demo);
 await market.initialize();
+const custodyPipeline = new CustodyPipeline({market,api:env.TELEGRAM_BOT_TOKEN?new TelegramAPI(env.TELEGRAM_BOT_TOKEN):null,connectionId:env.TELEGRAM_CUSTODY_CONNECTION_ID,ownerId:env.TELEGRAM_CUSTODY_OWNER_ID,enabled:false});
 const ledger = await new LedgerV2(market).initialize();
 const beta2 = await beta2Routes(repo, env, demo);
 // Invalidate old plaintext session tokens during upgrade; only digests remain in storage.
@@ -87,6 +89,27 @@ const rate = new Map(),
   };
 let bot = null;
 const mediaCache = new Map();
+let dispatchingNotifications=false;
+async function dispatchNotifications(){
+  if(demo||!bot||dispatchingNotifications)return;
+  dispatchingNotifications=true;
+  try{
+    const rows=await market.all("SELECT o.*,COALESCE(t.target,'profile') AS target FROM notification_outbox o LEFT JOIN notification_targets t ON t.id=o.id WHERE o.status='pending' AND o.attempts<5 ORDER BY o.created LIMIT 20");
+    for(const row of rows){
+      if(!/^\d{1,20}$/.test(String(row.user))){
+        await market.run("UPDATE notification_outbox SET status='skipped',attempts=attempts+1 WHERE id=?",row.id);
+        continue;
+      }
+      try{
+        await bot.sendNotification(String(row.user),row.message,url+"/?startapp="+encodeURIComponent(row.target||"profile"));
+        await market.run("UPDATE notification_outbox SET status='delivered',attempts=attempts+1,delivered=? WHERE id=?",Date.now(),row.id);
+      }catch{
+        await market.run("UPDATE notification_outbox SET attempts=attempts+1,status=CASE WHEN attempts+1>=5 THEN 'failed' ELSE 'pending' END WHERE id=?",row.id);
+      }
+    }
+  }finally{dispatchingNotifications=false;}
+}
+setInterval(()=>{dispatchNotifications().catch(()=>{});},5000).unref();
 if (!demo && env.TELEGRAM_BOT_TOKEN && url.startsWith("https://")) {
   bot = new TelegramBotService({
     token: env.TELEGRAM_BOT_TOKEN,
@@ -126,6 +149,7 @@ async function maintenance() {
     await market.run("DELETE FROM sessions WHERE expires<?", Date.now());
     await market.run("DELETE FROM auth_replay WHERE expires<?", Date.now());
     health.ledger = await ledger.reconcile();
+    if(!demo&&env.TELEGRAM_CUSTODY_CONNECTION_ID&&env.TELEGRAM_CUSTODY_OWNER_ID){try{const evidence=await custodyPipeline.reconcile();custody=evidence.items;await snapshot("custody",custody);health.custody={status:"OBSERVE_ONLY",checkedAt:evidence.checkedAt,items:evidence.items.length,automationEnabled:false,transferAllowed:evidence.transferAllowed};}catch(e){health.custody={status:"ERROR",reason:String(e.message||"Custody scan failed").slice(0,300),checkedAt:Date.now()};}}
   } catch {
     health.ledger = { ok: false, issues: ["Maintenance failed"] };
   }
@@ -214,13 +238,10 @@ async function integrations() {
     });
     if (env.TELEGRAM_CUSTODY_CONNECTION_ID && env.TELEGRAM_CUSTODY_OWNER_ID)
       await check("custody", async () => {
-        custody = (
-          await api.custody(
-            env.TELEGRAM_CUSTODY_CONNECTION_ID,
-            env.TELEGRAM_CUSTODY_OWNER_ID,
-          )
-        ).items;
-        await snapshot("custody", custody);
+        const evidence=await custodyPipeline.reconcile();
+        custody=evidence.items;
+        await snapshot("custody",custody);
+        health.custody={status:"OBSERVE_ONLY",checkedAt:evidence.checkedAt,items:evidence.items.length,automationEnabled:false,transferAllowed:evidence.transferAllowed};
       });
     return health;
   } finally {
@@ -284,7 +305,9 @@ const server = http.createServer(async (q, r) => {
       if (!bot) return json(r, 503, { error: "Telegram bot not configured" });
       if (!bot.accepts(q.headers["x-telegram-bot-api-secret-token"]))
         return json(r, 403, { error: "Invalid webhook secret" });
-      await bot.handle(await body(q));
+      const update=await body(q);
+      await custodyPipeline.handleUpdate(update);
+      await bot.handle(update);
       return json(r, 200, { ok: true });
     }
     if (!path.startsWith("/api/v1/"))
@@ -302,10 +325,12 @@ const server = http.createServer(async (q, r) => {
         flags,
         liveFinance: false,
         custody: env.TELEGRAM_CUSTODY_USERNAME || null,
+        custodyAutomation: false,
         appUrl: url,
         network: env.TON_NETWORK === "mainnet" ? "mainnet" : "testnet",
         currency: env.MARKET_CURRENCY || "GRAM",
         marketFeeBps: MARKET_FEE_BPS,
+        botUsername: health.bot.username || env.TELEGRAM_BOT_USERNAME || null,
         integrations: {
           telegramBot: health.bot.status,
           custody: health.custody.status,
@@ -334,6 +359,38 @@ const server = http.createServer(async (q, r) => {
     }
     // Public showcase metadata is separate from per-user gift references.
     // These records are verified Telegram getUniqueGift responses, not sale listings.
+    const publicSellerMatch = method === "GET" && path.match(/^\/api\/v1\/public\/sellers\/([A-Za-z0-9_-]{1,80})$/);
+    if (publicSellerMatch) {
+      const sellerId = publicSellerMatch[1];
+      const seller = await market.get("SELECT id,name,created,photo_url FROM users WHERE id=?", sellerId);
+      if (!seller) return json(r,404,{error:"Продавец не найден"});
+      const listings = await market.all("SELECT g.id,g.collection,g.number,g.model,g.backdrop,g.symbol,g.art,g.price,l.version,l.created FROM gifts g JOIN listings l ON l.gift=g.id WHERE l.seller=? AND l.status='active' ORDER BY l.created DESC LIMIT 100",sellerId);
+      const trades = await market.get("SELECT COUNT(DISTINCT ref) AS total FROM journal WHERE kind IN ('sale','bundle_sale') AND dst=?",sellerId+":available");
+      const sold = Number(trades?.total||0);
+      const achievementRows = await market.achievements(sellerId);
+      const achievementTitles = {first_purchase:"Первая покупка",first_sale:"Первая продажа",collector:"Коллекционер",active_seller:"Активный продавец",trades_10:"10 сделок",trades_100:"100 сделок",early_user:"Ранний пользователь"};
+      const achievements = achievementRows.map(x=>({id:x.code,title:achievementTitles[x.code]||x.code}));
+      return json(r,200,{seller:{id:seller.id,name:seller.name,createdAt:seller.created||null,avatar:seller.photo_url||null},stats:{completedSales:sold,activeListings:listings.length},achievements,listings});
+    }
+    const publicGiftMatch = method === "GET" && path.match(/^\/api\/v1\/public\/gifts\/([A-Za-z0-9_-]{1,120})$/);
+    if (publicGiftMatch) {
+      const row = await market.get("SELECT g.*,l.id listing,l.price,l.version,l.seller,gm.payload metadata FROM gifts g LEFT JOIN listings l ON l.gift=g.id AND l.status='active' LEFT JOIN gift_metadata gm ON gm.gift=g.id WHERE g.id=?",publicGiftMatch[1]);
+      if(!row)return json(r,404,{error:"Подарок не найден"});
+      const {owner,metadata,...gift}=row;
+      const floor=await market.get("SELECT MIN(l.price) AS price FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=?",gift.collection);
+      return json(r,200,{...gift,...(metadata?JSON.parse(metadata):{}),floor:floor?.price??null});
+    }
+    const publicGiftAnalyticsMatch = method === "GET" && path.match(/^\/api\/v1\/public\/gifts\/([A-Za-z0-9_-]{1,120})\/analytics$/);
+    if (publicGiftAnalyticsMatch) {
+      const gift = await market.get("SELECT id,collection,number FROM gifts WHERE id=?", publicGiftAnalyticsMatch[1]);
+      if (!gift) return json(r,404,{error:"Подарок не найден"});
+      const sales = await market.all("SELECT price,created FROM activity WHERE gift=? AND type='sold' AND price IS NOT NULL ORDER BY created DESC LIMIT 100",gift.id);
+      const floor = await market.get("SELECT MIN(l.price) AS price FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=?",gift.collection);
+      const models = await market.all("SELECT g.model,MIN(l.price) AS floor FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=? GROUP BY g.model",gift.collection);
+      const backdrops = await market.all("SELECT g.backdrop,MIN(l.price) AS floor FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=? GROUP BY g.backdrop",gift.collection);
+      const symbols = await market.all("SELECT g.symbol,MIN(l.price) AS floor FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=? GROUP BY g.symbol",gift.collection);
+      return json(r,200,{gift,sales,floor:floor?.price??null,models,backdrops,symbols});
+    }
     if (method === "GET" && path === "/api/v1/public/collectibles") {
       const rows = await market.all(
         "SELECT payload FROM collectible_catalog ORDER BY checked DESC LIMIT 200",
@@ -392,7 +449,8 @@ const server = http.createServer(async (q, r) => {
             u.hash,
             Date.now() + 330000,
           );
-          await market.user(u.id, u.name);
+          await market.user(u.id, u.name,u.photoUrl);
+          await market.attributeReferral(u.id,u.startParam);
           return {
             token: await tokenFor(u.id),
             user: { id: u.id, name: u.name },
@@ -485,6 +543,10 @@ const server = http.createServer(async (q, r) => {
       );
       return json(r, 200, { ok: true });
     }
+    if (path === "/api/v1/custody/withdraw" && method === "POST") {
+      const b=await body(q);
+      return json(r,200,await custodyPipeline.requestWithdrawal(u.id,b.gift,b.destination,q.headers["idempotency-key"]));
+    }
     if (path === "/api/v1/quote" && method === "POST") {
       checkAction(flags, "buy");
       return json(r, 200, await market.quote(u.id, await body(q)));
@@ -494,7 +556,7 @@ const server = http.createServer(async (q, r) => {
         r,
         200,
         await market.all(
-          "SELECT id,owner,collection,number,model FROM gifts WHERE owner<>? AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.gift=gifts.id AND l.status='active') AND NOT EXISTS (SELECT 1 FROM bundle_locks b WHERE b.gift=gifts.id) AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.gift=gifts.id AND o.status='active')",
+          "SELECT id,owner,collection,number,model FROM gifts WHERE owner<>? AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.gift=gifts.id AND l.status='active') AND NOT EXISTS (SELECT 1 FROM bundle_locks b WHERE b.gift=gifts.id) AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.gift=gifts.id AND o.status='active') AND NOT EXISTS (SELECT 1 FROM custody_assets ca WHERE ca.gift=gifts.id AND ca.status<>'held')",
           u.id,
         ),
       );
@@ -529,10 +591,15 @@ const server = http.createServer(async (q, r) => {
           u.id,
         ),
         offers: await market.all(
-          "SELECT o.*,g.owner,g.collection,g.number FROM offers o JOIN gifts g ON g.id=o.gift WHERE (o.buyer=? OR g.owner=?) ORDER BY o.expires DESC",
+          "SELECT o.*,g.owner,g.collection,g.number FROM offers o JOIN gifts g ON g.id=o.gift WHERE (o.buyer=? OR o.seller=?) ORDER BY o.expires DESC",
           u.id,
           u.id,
         ),
+        offerRounds: await market.all("SELECT r.*,o.gift,o.buyer,o.seller AS seller,g.owner AS current_owner,g.collection,g.number FROM offer_rounds r JOIN offers o ON o.id=r.offer_id JOIN gifts g ON g.id=o.gift WHERE o.buyer=? OR o.seller=? ORDER BY r.created DESC LIMIT 100",u.id,u.id),
+        subscriptions: await market.all("SELECT * FROM smart_subscriptions WHERE user=? ORDER BY created DESC",u.id),
+        referral: await market.referralInfo(u.id),
+        personalAnalytics: await market.personalAnalytics(u.id),
+        achievements: await market.achievements(u.id),
         notifications: await market.all(
           "SELECT * FROM notifications WHERE user=? ORDER BY created DESC LIMIT 30",
           u.id,

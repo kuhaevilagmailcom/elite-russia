@@ -38,7 +38,7 @@ const state = {
   max: "",
   sort: "new",
   cart: new Map(),
-  cartTab: "cart", cartReturn: "home", cartReturnScroll: 0,
+  cartTab: "cart", cartReturn: "home", cartReturnScroll: 0, sellerProfile: null,
   market: [],
   activity: [],
   orderbook: [],
@@ -309,9 +309,18 @@ function show(title, content) {
 }
 const btn = (name, action, id = "", cls = "") =>
   `<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}">${name}</button>`;
-function giftCard(g,mine=false){
- return `<article class="gift">${art(g)}<div class="info"><button class="gift-title" data-action="detail" data-id="${esc(g.id)}"><span class="name">${esc(g.collection)}</span><span class="muted">${esc(g.model||"")}</span></button><div class="price">${gramIcon()} ${g.price?fmt(g.price):g.best_offer?fmt(g.best_offer):"—"} <small>${esc(cur())}</small></div><div class="cardbuttons">${mine&&g.bundle?'<span class="muted">В составе набора</span>':mine?btn(g.listing?"Изменить":"Продать","sell",g.id,"accent")+(g.listing?btn("Снять","delist",g.id):btn(icon("more"),"detail",g.id,"icon-button")):btn("Купить","buy",g.id,"accent")+btn(uiIcon(state.cart.has(g.id)?"check":"plus"),"cart-add",g.id,"icon-button")}</div></div></article>`;
+function marketGiftPreview(g,buttons=true){
+ const animated=Boolean(g.modelMediaUrl||g.modelVideoUrl||g.modelAnimationUrl);
+ if(!animated)return art(g,buttons);
+ return '<div class="art market-gift-preview" '+(buttons?'data-action="detail" data-id="'+esc(g.id)+'"':'')+'>'+giftMedia(g)+'</div>';
 }
+function giftCard(g,mine=false){
+ const custodyLocked=mine&&g.custodyStatus&&g.custodyStatus!=="held";
+ const controls=mine?(custodyLocked?'<span class="muted">'+(g.custodyStatus==="withdraw_pending"?"Вывод выполняется":"Подарок временно заблокирован")+'</span>':g.listing?btn("Изменить","sell",g.id,"accent")+btn("Снять","delist",g.id):btn("Продать","sell",g.id,"accent")+btn(uiIcon("more"),"detail",g.id,"icon-button")):btn("Купить","buy",g.id,"accent")+btn(uiIcon(state.cart.has(g.id)?"check":"plus"),"cart-add",g.id,"icon-button");
+ const custodyNote=mine&&g.custodyStatus==="held"?'<div class="muted custody-note">Хранится на Telegram Business аккаунте. Вывод отключён до аудита.</div>':"";
+ return '<article class="gift">'+marketGiftPreview(g)+'<div class="info"><button class="gift-title" data-action="detail" data-id="'+esc(g.id)+'"><span class="name">'+esc(g.collection)+'</span><span class="muted">'+esc(g.model||"")+'</span></button><div class="price">'+gramIcon()+' '+(g.price?fmt(g.price):g.best_offer?fmt(g.best_offer):"—")+' <small>'+esc(cur())+'</small></div>'+custodyNote+'<div class="cardbuttons">'+controls+'</div></div></article>';
+}
+
 function giftBackdrop(g){
  const rgb=v=>Number.isInteger(v)&&v>=0&&v<=0xffffff?"#"+v.toString(16).padStart(6,"0"):null;
  const c=g.backdropColors||{},center=rgb(c.center),edge=rgb(c.edge),symbol=rgb(c.symbol);
@@ -460,7 +469,7 @@ function bookContent() {
   return `<div class="panel"><div class="row"><h3>Заявки на коллекции</h3>${btn("+ Заявка", "book-new", "", "accent")}</div>${state.orderbook.map((o) => `<div class="row"><div><b>${esc(o.collection)}</b><div class="muted">${esc([o.model, o.backdrop, o.symbol].filter(Boolean).join(" · ") || "Любые атрибуты")} · осталось ${esc(o.remaining)}</div><b>${money(o.price)}</b></div>${own.has(o.id) ? btn("Отменить", "book-cancel", o.id) : btn("Продать", "book-fill", o.id)}</div>`).join("") || empty("Нет заявок на коллекции")}</div>`;
 }
 function bundleContent() {
-  return `<div class="panel"><div class="row"><h3>Наборы подарков</h3>${btn("+ Создать", "bundle-new", "", "accent")}</div></div><div class="grid">${state.bundles
+  return `<div class="panel"><div class="row"><h3>Коллекции подарков</h3>${btn("+ Создать", "bundle-new", "", "accent")}</div></div><div class="grid">${state.bundles
     .map(
       (b) =>
         `<article class="gift"><div class="bundle-art">${b.gifts
@@ -468,11 +477,11 @@ function bundleContent() {
           .map((g) => art(g, false))
           .join(
             "",
-          )}</div><div class="info"><b>Набор · ${b.gifts.length} подарков</b><div class="muted">${esc(b.gifts.map((g) => g.collection).join(", "))}</div><div class="price">${money(b.price)}</div>${state.me?.ownBundles.includes(b.id) ? btn("Расформировать", "bundle-cancel", b.id) : btn("Купить набор", "bundle-detail", b.id, "accent")}</div></article>`,
+          )}</div><div class="info"><b>Коллекция · ${b.gifts.length} подарков</b><div class="muted">${esc(b.gifts.map((g) => g.collection).join(", "))}</div><div class="price">${money(b.price)}</div>${state.me?.ownBundles.includes(b.id) ? btn("Снять коллекцию", "bundle-cancel", b.id) : btn("Купить коллекцию", "bundle-detail", b.id, "accent")}</div></article>`,
     )
     .join(
       "",
-    )}</div>${state.bundles.length ? "" : empty("Нет активных наборов")}`;
+    )}</div>${state.bundles.length ? "" : empty("Нет активных коллекций")}`;
 }
 function matching(o) {
   return (state.me?.inventory || []).filter(
@@ -517,7 +526,20 @@ function quickSell(g) {
 let quotedBundle = null,
   quotedBook = null;
 function offersContent() {
-  return `<div class="panel"><h3>Мои предложения</h3>${(state.me?.offers || []).map((o) => `<div class="row"><div><b>${esc(o.collection)} #${esc(o.number)}</b><div class="muted">${esc(o.status)} · ${money(o.price)}</div></div>${o.status === "active" ? (o.buyer === state.me.user.id ? btn("Отменить", "cancel", o.id) : btn("Принять", "accept", o.id, "accent")) : ""}</div>`).join("") || empty("Нет предложений", "Предложите свою цену на понравившийся подарок")}</div>`;
+ const user=state.me?.user?.id||"";
+ const active=state.me?.offers||[];
+ const rounds=state.me?.offerRounds||[];
+ const offerRows=active.map(o=>{
+  const seller=o.seller===user;
+  const actions=o.status!=="active"?"":seller?btn("Принять","accept",o.id,"accent")+btn("Встречная цена","counter",o.id)+btn("Отклонить","reject-offer",o.id):btn("Отменить","cancel",o.id);
+  return '<div class="row"><div><b>'+esc(o.collection)+' #'+esc(o.number)+'</b><div class="muted">'+(seller?'Входящее предложение':'Ваше предложение')+' · '+esc(o.status)+' · '+money(o.price)+'</div></div><div class="offer-actions">'+actions+'</div></div>';
+ }).join("");
+ const roundRows=rounds.map(o=>{
+  const mine=o.proposer===user;
+  const actions=o.status!=="pending"?"":mine?'<span class="muted">Ожидает ответа</span>':btn("Принять","negotiation-accept",o.id,"accent")+btn("Встречная цена","negotiation-counter",o.id)+btn("Отклонить","negotiation-reject",o.id);
+  return '<div class="row"><div><b>'+esc(o.collection)+' #'+esc(o.number)+'</b><div class="muted">'+(mine?'Ваше предложение':'Предложение собеседника')+' · '+esc(o.status)+' · '+money(o.price)+'</div></div><div class="offer-actions">'+actions+'</div></div>';
+ }).join("");
+ return '<div class="panel"><h3>Предложения и история торга</h3>'+(offerRows||'<p class="muted">Нет новых предложений</p>')+roundRows+'</div>';
 }
 function gramIcon(){return '<img class="gram-icon" src="/gram.svg" alt="" width="20" height="20" loading="lazy">'}
 function marketFeePreview(value){const bps=state.config.marketFeeBps;if(!Number.isInteger(bps)||bps<0||bps>10000)throw Error("Комиссия недоступна");return BigInt(value)*BigInt(bps)/10000n;}
@@ -629,13 +651,54 @@ function personalDetail(slug){
  const trait=(label,value,rarity)=>`<div class="trait-row"><span>${label}</span><div><b>${esc(value||"—")}</b>${rarityText(rarity)}</div></div>`;
  show(g.collection+" #"+g.number,`<div class="detail personal-detail"><div class="personal-preview">${giftMedia(g)}<span class="verified-source">Telegram</span></div><div class="trait-table">${trait("Модель",g.model,g.modelRarity)}${trait("Фон",g.backdrop,g.backdropRarity)}${trait("Символ",g.symbol,g.symbolRarity)}</div><div class="ownership-note ${g.status==="not_observed"?"unobserved":""}">${icon("shield")}<div><b>${g.status==="not_observed"?"Не найден при последней проверке":"Найден в списке Telegram"}</b><p>Последнее обнаружение: ${esc(new Date(g.checkedAt).toLocaleString("ru"))}. Не доказывает право собственности или хранение на маркете.</p></div></div><a class="gift-link primary-link" href="https://t.me/nft/${encodeURIComponent(g.slug)}" target="_blank" rel="noopener noreferrer">Открыть в Telegram</a><p class="muted">Продажа на маркете пока недоступна.</p><div class="detail-actions">${btn("Проверить в Telegram","personal-refresh",g.slug)}${btn(icon("more"),"personal-menu",g.slug,"icon-button")}</div></div>`);
 }
+function sellerProfileContent(){
+ const p=state.sellerProfile;if(!p)return empty("Профиль продавца недоступен");
+ const avatar=p.seller.avatar&&/^https:\/\/t\.me\//.test(p.seller.avatar)?`<img class="seller-avatar" src="${esc(p.seller.avatar)}" alt="" loading="lazy">`:`<div class="seller-avatar seller-avatar-fallback">${esc(p.seller.name.slice(0,1).toUpperCase())}</div>`;
+ return `<section class="seller-profile"><div class="hero">${btn("← Назад","seller-back")}${avatar}<div><h1>${esc(p.seller.name)}</h1><p class="muted">${p.seller.createdAt?("На MINION MARKET с "+new Date(Number(p.seller.createdAt)).toLocaleDateString("ru")):"Дата регистрации пока неизвестна"}</p></div></div><div class="profile-stats"><div><b>${p.stats.completedSales}</b><span>Завершённых продаж</span></div><div><b>${p.stats.activeListings}</b><span>Активных объявлений</span></div></div><section class="panel"><h3>Достижения</h3>${p.achievements.map(a=>`<span class="achievement-chip">${esc(a.title)}</span>`).join("")||`<p class="muted">Пока нет достижений</p>`}</section><h2>Подарки продавца</h2><div class="grid">${p.listings.map(g=>giftCard(g)).join("")||empty("Нет активных объявлений")}</div></section>`;
+}
+async function openSeller(id){if(!id)throw Error("Продавец не указан");state.sellerProfile=await api("public/sellers/"+encodeURIComponent(id));state.page="seller";render();scrollTo(0,0);}
+function profileExtrasContent(){
+ const pa=state.me?.personalAnalytics||{}, referral=state.me?.referral||{};
+ const titles={first_purchase:'Первая покупка',first_sale:'Первая продажа',collector:'Коллекционер',active_seller:'Активный продавец',trades_10:'10 сделок',trades_100:'100 сделок',early_user:'Ранний пользователь'};
+ const awards=(state.me?.achievements||[]).map(a=>'<span class="achievement-chip">'+esc(titles[a.code]||a.code)+'</span>').join('');
+ const link=state.config.botUsername&&referral.code?'https://t.me/'+state.config.botUsername+'?startapp=ref_'+referral.code:'';
+ const valueHistory=pa.valueHistory||[];
+ const maxValue=Math.max(1,...valueHistory.map(x=>Number(x.total||0)));
+ const valueBars=valueHistory.map(x=>'<div class="inventory-value-day" title="'+esc(x.day)+' · '+money(x.total)+'"><span style="height:'+Math.max(3,Number(x.total||0)/maxValue*100)+'%"></span><small>'+new Date(x.day).toLocaleDateString('ru',{day:'numeric',month:'short'})+'</small></div>').join('');
+ let html='<div class="panel"><h3>Личная аналитика</h3>';
+ html+='<div class="row"><span>Подарков в инвентаре</span><b>'+esc(pa.inventoryCount??0)+'</b></div>';
+ html+='<div class="row"><span>С выставленной ценой</span><b>'+esc(pa.pricedCount??0)+'</b></div>';
+ html+='<div class="row"><span>Оценочная стоимость инвентаря</span><b>'+money(pa.inventoryValue||0)+'</b></div>';
+ html+='<div class="row"><span>Оценено по цене объявления / floor</span><b>'+esc(pa.valuedCount??0)+'</b></div>';
+ html+='<div class="row"><span>Без сопоставимой цены</span><b>'+esc(pa.unpricedCount??0)+'</b></div>';
+ html+='<div class="row"><span>Стоимость активных объявлений</span><b>'+money(pa.listedValue||0)+'</b></div>';
+ html+='<div class="row"><span>Всего покупок</span><b>'+money(pa.totalPurchases||0)+'</b></div>';
+ html+='<div class="row"><span>Всего продаж</span><b>'+money(pa.totalSales||0)+'</b></div>';
+ html+='<div class="row"><span>Реализованный результат</span><b>'+money(pa.realizedNet||0)+'</b></div>';
+ html+=valueBars?'<h4>История оценки · 30 дней</h4><div class="inventory-value-chart">'+valueBars+'</div>':'<p class="muted">История оценки появится после накопления дневных снимков.</p>';
+ html+='<p class="muted">Для непроданных подарков используется текущая минимальная цена сопоставимых объявлений. Это ориентир, а не гарантированная цена продажи.</p></div>';
+ html+='<div class="panel"><h3>Достижения</h3>'+(awards||'<p class="muted">Достижения появятся после реальных действий</p>')+'</div>';
+ html+='<div class="panel"><h3>Реферальная программа</h3>';
+ html+='<div class="row"><span>Приглашено</span><b>'+esc(referral.invited??0)+'</b></div>';
+ html+='<div class="row"><span>Начислено</span><b>'+money(referral.totalEarned||0)+'</b></div>';
+ html+='<div class="row"><span>Реферальный баланс</span><b>'+money(referral.balance||0)+'</b></div>';
+ html+='<p class="muted">10% от комиссии MINION MARKET по сделкам приглашённых пользователей — не от цены подарка.</p>';
+ html+=link?'<div class="referral-link">'+esc(link)+'</div>'+btn('Копировать ссылку','referral-copy',link,'accent'):'<p class="muted">Ссылка появится после подключения Telegram-бота.</p>';
+ html+=(referral.history||[]).slice(0,5).map(h=>'<div class="row"><span>'+new Date(Number(h.created)).toLocaleDateString('ru')+'</span><b>'+money(h.amount)+'</b></div>').join('');
+ return html+'</div>';
+}
 function profileContent(){
  const name=state.me?.user?.name||"Гость", photo=window.Telegram?.WebApp?.initDataUnsafe?.user?.photo_url;
  const avatar=`<div class="account-avatar initials profile-avatar"><span>${esc(name.slice(0,1).toUpperCase())}</span>${typeof photo==="string"&&/^https:\/\/[^\s]+$/i.test(photo)?`<img class="profile-photo" src="${esc(photo)}" alt="">`:""}</div>`;
  const count=(state.me?.inventory?.length||0)+state.personalGifts.length;
  const stats=state.me?.tradeStats||{};
  const menu=(i,label,action,id="")=>`<button class="profile-menu-item" data-action="${action}" data-id="${id}"><span class="profile-menu-icon">${icon(i)}</span><b>${label}</b><span class="profile-chevron">›</span></button>`;
- return `<div class="profile-screen"><h1>Профиль</h1><section class="profile-identity">${avatar}<div><h2>${esc(name)}</h2><p>${state.config.demo?"Тестовый аккаунт":state.me?.user?.username?"@"+esc(state.me.user.username):state.me?"Telegram аккаунт":"Войдите через Telegram"}</p></div></section><section class="profile-wallet"><div class="profile-wallet-title">${gramIcon()} <span>Торговый баланс</span></div><strong data-balance-value="${esc(String(state.me?.balance.available||0))}" data-balance-suffix=" ${esc(cur())}">${state.config.demo?fmt(state.me?.balance.available||0)+" "+esc(cur()):"—"}</strong><p>${state.config.demo?"Тестовые средства":state.walletConnection?esc(state.walletConnection.address.slice(0,9)+"…"+state.walletConnection.address.slice(-6)):"Реальные операции пока отключены"}</p><div class="wallet-network-balance"><span>Баланс сети TON</span><b>${esc(walletBalanceLabel())}</b></div>${state.walletBalanceError?`<p class="wallet-balance-error" role="status">${esc(state.walletBalanceError)}</p>`:""}${btn(state.walletConnection?"Управление":"Подключить кошелёк",state.walletConnection?"wallet":"connect","","accent")}${btn("История операций","history","","profile-secondary")}</section><div class="profile-stats"><button data-action="nav" data-id="inventory"><b>${count}</b><span>Подарки</span></button><button data-action="nav" data-id="sales"><b>${esc(stats.sold??0)}</b><span>Продажи</span></button><button data-action="nav" data-id="activity"><b>${esc(stats.bought??0)}</b><span>Покупки</span></button></div><section class="profile-menu">${menu("inventory","Мои подарки","nav","inventory")}${menu("sales","Мои продажи","nav","sales")}${menu("star","Избранное","favorites")}${menu("gift","Каталог Telegram","catalog-open")}${menu("giveaways","Розыгрыши","nav","giveaways")}${menu("crash","Crash · TEST","nav","crash")}${menu("offers","Торг","open-offers")}${menu("wallet","Кошелёк","connect")}${menu("support","Поддержка","support")}${state.config.demo?menu("profile","Сменить тестовый аккаунт","demo-switch"):""}</section><div class="panel"><h3>Уведомления</h3>${(state.me?.notifications||[]).map(n=>`<div class="row">${esc(n.message)}</div>`).join("")||'<div class="muted">Нет уведомлений</div>'}</div></div>`;
+ return `<div class="profile-screen"><h1>Профиль</h1><section class="profile-identity">${avatar}<div><h2>${esc(name)}</h2><p>${state.config.demo?"Тестовый аккаунт":state.me?.user?.username?"@"+esc(state.me.user.username):state.me?"Telegram аккаунт":"Войдите через Telegram"}</p></div></section><section class="profile-wallet"><div class="profile-wallet-title">${gramIcon()} <span>Торговый баланс</span></div><strong data-balance-value="${esc(String(state.me?.balance.available||0))}" data-balance-suffix=" ${esc(cur())}">${state.config.demo?fmt(state.me?.balance.available||0)+" "+esc(cur()):"—"}</strong><p>${state.config.demo?"Тестовые средства":state.walletConnection?esc(state.walletConnection.address.slice(0,9)+"…"+state.walletConnection.address.slice(-6)):"Реальные операции пока отключены"}</p><div class="wallet-network-balance"><span>Баланс сети TON</span><b>${esc(walletBalanceLabel())}</b></div>${state.walletBalanceError?`<p class="wallet-balance-error" role="status">${esc(state.walletBalanceError)}</p>`:""}${btn(state.walletConnection?"Управление":"Подключить кошелёк",state.walletConnection?"wallet":"connect","","accent")}${btn("История операций","history","","profile-secondary")}</section><div class="profile-stats"><button data-action="nav" data-id="inventory"><b>${count}</b><span>Подарки</span></button><button data-action="nav" data-id="sales"><b>${esc(stats.sold??0)}</b><span>Продажи</span></button><button data-action="nav" data-id="activity"><b>${esc(stats.bought??0)}</b><span>Покупки</span></button></div><section class="profile-menu">${menu("inventory","Мои подарки","nav","inventory")}${menu("sales","Мои продажи","nav","sales")}${menu("star","Избранное","favorites")}${menu("gift","Каталог Telegram","catalog-open")}${menu("giveaways","Розыгрыши","nav","giveaways")}${menu("crash","Crash · TEST","nav","crash")}${menu("offers","Торг","open-offers")}${menu("star","Умные подписки","nav","subscriptions")}${menu("wallet","Кошелёк","connect")}${menu("support","Поддержка","support")}${state.config.demo?menu("profile","Сменить тестовый аккаунт","demo-switch"):""}</section>${profileExtrasContent()}<div class="panel"><h3>Уведомления</h3>${(state.me?.notifications||[]).map(n=>`<div class="row">${esc(n.message)}</div>`).join("")||'<div class="muted">Нет уведомлений</div>'}</div></div>`;
+}
+function subscriptionsContent(){
+ const items=state.me?.subscriptions||[];
+ const rows=items.map(x=>'<div class="row"><div><b>'+esc(x.collection||'Любая коллекция')+'</b><div class="muted">'+esc([x.model,x.backdrop,x.symbol,x.rarity].filter(Boolean).join(' · ')||'Без атрибутов')+' · '+(x.max_price?('до '+money(x.max_price)):'без ограничения цены')+'</div></div>'+btn('Удалить','subscription-delete',x.id)+'</div>').join('');
+ return '<div class="hero"><div><h1>Умные подписки</h1><div class="muted">Уведомления о новых подходящих объявлениях</div></div>'+btn('Создать','subscription-new','','accent')+'</div><div class="panel">'+(rows||empty('Подписок пока нет','Создайте фильтр — бот сообщит, когда появится подходящий подарок.'))+'</div>';
 }
 function activityContent(){
  const events=state.activity||[],now=new Date(),today=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()),day=86400000;
@@ -729,6 +792,8 @@ async function verifyCrashRevealClient(reveal) {
 }
 function page() {
   if (state.page === "cart") return cartContent();
+  if (state.page === "seller") return sellerProfileContent();
+  if (state.page === "subscriptions") return subscriptionsContent();
   if (state.page === 'home') return homeContent();
   if (state.page === 'sales') return salesContent();
   if (state.page === "market") return marketContent();
@@ -868,10 +933,9 @@ async function mutate(a, b) {
 function detail(g) {
   if (!g) return;
   const mine = state.me?.inventory.some((x) => x.id === g.id);
-  show(
-    g.collection,
-    `<div class="detail">${art(g, false)}<div class="metric detail-price">${money(g.price)}</div><div class="panel"><div class="row"><span>Модель</span><b>${esc(g.model)}</b></div><div class="row"><span>Фон</span><b>${esc(g.backdrop)}</b></div><div class="row"><span>Символ</span><b>${esc(g.symbol)}</b></div><div class="row"><span>Floor коллекции</span><b>${money(g.floor)}</b></div></div>${mine && g.bundle ? '<p class="muted">Подарок заблокирован в наборе.</p>' : mine ? btn("Quick Sell", "quick-sell", g.id) + btn("Выставить / изменить цену", "sell", g.id, "accent") + btn("Передать в тестовом маркете", "send", g.id) : btn("Купить", "buy", g.id, "accent") + btn("Торг", "offer", g.id)}</div>`,
-  );
+  const locked=mine&&g.custodyStatus&&g.custodyStatus!=="held";
+  const actions=mine?(locked?'<p class="muted">'+(g.custodyStatus==="withdraw_pending"?"Вывод выполняется":"Подарок временно заблокирован")+'</p>':g.bundle?'<p class="muted">Подарок входит в коллекцию и временно заблокирован.</p>':btn("Выставить / изменить цену","sell",g.id,"accent")):g.listing?btn("Купить","buy",g.id,"accent")+btn("Торг","offer",g.id):'<p class="muted">Сейчас нет активного объявления. Можно посмотреть подтверждённую историю сделок.</p>';
+  show(g.collection,`<div class="detail">${marketGiftPreview(g,false)}<div class="metric detail-price">${g.price?money(g.price):"—"}</div><div class="panel"><div class="row"><span>Модель</span><b>${esc(g.model||"—")}</b></div><div class="row"><span>Фон</span><b>${esc(g.backdrop||"—")}</b></div><div class="row"><span>Узор</span><b>${esc(g.symbol||"—")}</b></div>${g.seller?`<button class="text-action" data-action="seller-open" data-id="${esc(g.seller)}">Профиль продавца</button>`:""}<div class="row"><span>Минимальная цена коллекции</span><b>${g.floor==null?"Недостаточно данных":money(g.floor)}</b></div></div>${btn("История цены","gift-analytics",g.id)}${actions}</div>`);
 }
 let purchaseQuote;
 async function confirmBuy(g) {
@@ -882,7 +946,7 @@ async function confirmBuy(g) {
   });
   show(
     "Подтверждение покупки",
-    `<div class="detail">${art(g, false)}<b>${esc(g.collection)} #${esc(g.number)}</b><div class="row"><span>Стоимость подарка</span><b>${money(purchaseQuote.price)}</b></div><div class="row"><span>Итого к оплате</span><b>${money(purchaseQuote.total)}</b></div><div class="row"><span>Комиссия продавца (${esc(purchaseQuote.feeBps / 100)}%)</span><b>${money(purchaseQuote.fee)}</b></div><div class="row"><span>Продавец получает</span><b>${money(purchaseQuote.sellerProceeds)}</b></div><p class="muted">TEST: передача Telegram и сетевая операция не выполняются.</p><div class="row"><span>Баланс</span><b>${money(state.me?.balance.available || 0)}</b></div><p class="muted">Котировка действует 2 минуты. Изменение цены требует нового подтверждения.</p>${btn("Подтвердить покупку", "buy-confirm", g.id, "accent")}</div>`,
+    `<div class="detail">${marketGiftPreview(g, false)}<b>${esc(g.collection)} #${esc(g.number)}</b><div class="row"><span>Стоимость подарка</span><b>${money(purchaseQuote.price)}</b></div><div class="row"><span>Итого к оплате</span><b>${money(purchaseQuote.total)}</b></div><div class="row"><span>Комиссия MINION MARKET (${esc(purchaseQuote.feeBps / 100)}%, удерживается из выплаты продавцу)</span><b>${money(purchaseQuote.fee)}</b></div><div class="row"><span>Продавец получает</span><b>${money(purchaseQuote.sellerProceeds)}</b></div><div class="row"><span>Комиссия Telegram за передачу</span><b>Не применяется в TEST</b></div><div class="row"><span>Сетевая комиссия</span><b>Не применяется в TEST</b></div><p class="muted">TEST: покупка меняет только внутренний тестовый ledger. Подарок не передаётся через Telegram, TON или GRAM.</p><div class="row"><span>Баланс</span><b>${money(state.me?.balance.available || 0)}</b></div><p class="muted">Котировка действует 2 минуты. Изменение цены требует нового подтверждения.</p>${btn("Подтвердить покупку", "buy-confirm", g.id, "accent")}</div>`,
   );
 }
 function cart(tab="cart") {
@@ -899,9 +963,11 @@ function cartContent(){
   const favorites=state.market.filter(g=>state.me?.favorites.includes(g.id));
   const stale=items.some(g=>!cartIsCurrent(g));
   const total=items.reduce((sum,g)=>sum+BigInt(g.price),0n);
+  const fee=total*BigInt(state.config.marketFeeBps||100)/10000n;
+  const sellerNet=total-fee;
   const insufficient=state.config.demo&&state.me&&BigInt(state.me.balance.available)<total;
   const checkout=items.length>0&&state.config.demo&&state.me&&!stale&&!insufficient;
-  return `<section class="cart-screen"><div class="hero cart-heading">${btn("← Назад","cart-back")}<h1>${state.cartTab==="cart"?"Корзина":"Избранное"}</h1></div>${tabs}${state.cartTab==="favorites"?`<div class="grid">${favorites.map(g=>giftCard(g)).join("")}</div>${favorites.length?"":empty("Нет избранных подарков")}`:`<div class="panel">${items.map(g=>`<div class="row"><div><b>${esc(g.collection)} #${esc(g.number)}</b><div class="muted">${money(g.price)}</div>${cartIsCurrent(g)?"":'<p class="cart-warning">Цена изменилась или лот недоступен. Уберите и добавьте заново.</p>'}</div>${btn("Убрать","cart-remove",g.id)}</div>`).join("")||empty("Корзина пуста")}<div class="row"><b>Итого</b><b>${money(total)}</b></div>${insufficient?'<p class="cart-warning">Недостаточно средств</p>':""}${!state.config.demo?'<p class="muted">Реальные сделки отключены до аудита.</p>':""}${checkout?btn("Купить все","cart-buy","","accent"):""}</div>`}</section>`;
+  return `<section class="cart-screen"><div class="hero cart-heading">${btn("← Назад","cart-back")}<h1>${state.cartTab==="cart"?"Корзина":"Избранное"}</h1></div>${tabs}${state.cartTab==="favorites"?`<div class="grid">${favorites.map(g=>giftCard(g)).join("")}</div>${favorites.length?"":empty("Нет избранных подарков")}`:`<div class="panel">${items.map(g=>`<div class="row"><div><b>${esc(g.collection)} #${esc(g.number)}</b><div class="muted">${money(g.price)}</div>${cartIsCurrent(g)?"":'<p class="cart-warning">Цена изменилась или лот недоступен. Уберите и добавьте заново.</p>'}</div>${btn("Убрать","cart-remove",g.id)}</div>`).join("")||empty("Корзина пуста")}<div class="row"><span>Комиссия MINION MARKET (${(state.config.marketFeeBps||100)/100}%, удерживается из выплат)</span><b>${money(fee)}</b></div><div class="row"><span>Продавцам после комиссии</span><b>${money(sellerNet)}</b></div><div class="row"><b>Итого к оплате</b><b>${money(total)}</b></div><p class="muted">Комиссия Telegram и сетевая комиссия не применяются: в TEST подарки и средства не переводятся во внешние системы.</p>${insufficient?'<p class="cart-warning">Недостаточно средств</p>':""}${!state.config.demo?'<p class="muted">Реальные сделки отключены до аудита.</p>':""}${checkout?btn("Купить все","cart-buy","","accent"):""}</div>`}</section>`;
 }
 function inputSheet(title, label, action, id, value = "") {
   show(
@@ -1078,18 +1144,19 @@ document.addEventListener("click", async (e) => {
         );
         show(
           "Предложить обмен",
-          `<div class="detail"><label>Ваш подарок<select id="swap-give">${mine.map((g) => `<option value="${esc(g.id)}">${esc(g.collection)} #${esc(g.number)}</option>`).join("")}</select></label><label>Получаемый подарок<select id="swap-take">${candidates.map((g) => `<option value="${esc(g.id)}" data-owner="${esc(g.owner)}">${esc(g.collection)} #${esc(g.number)} · ${esc(g.owner)}</option>`).join("")}</select></label><p class="muted">Только тестовые подарки. Обмен завершится после согласия получателя.</p>${mine.length && candidates.length ? btn("Отправить предложение", "swap-create", "", "accent") : empty("Нет доступных подарков")}</div>`,
+          `<div class="detail"><label>Ваши подарки (можно выбрать несколько)<select id="swap-give" multiple size="5">${mine.map((g) => `<option value="${esc(g.id)}">${esc(g.collection)} #${esc(g.number)}</option>`).join("")}</select></label><label>Подарки, которые хотите получить (один владелец)<select id="swap-take" multiple size="5">${candidates.map((g) => `<option value="${esc(g.id)}" data-owner="${esc(g.owner)}">${esc(g.collection)} #${esc(g.number)} · ${esc(g.owner)}</option>`).join("")}</select></label><p class="muted">Можно предложить до 10 подарков с каждой стороны. Обмен завершится после согласия получателя. Доплата в GRAM пока отключена до проверки платёжного механизма.</p>${mine.length && candidates.length ? btn("Отправить предложение", "swap-create", "", "accent") : empty("Нет доступных подарков")}</div>`,
         );
         break;
       }
       case "swap-create": {
         busy = true;
-        const t = $("#swap-take").selectedOptions[0];
-        await mutate("swap-create", {
-          to: t.dataset.owner,
-          give: [$("#swap-give").value],
-          take: [t.value],
-        });
+        const gives=[...$("#swap-give").selectedOptions].map(x=>x.value);
+        const takes=[...$("#swap-take").selectedOptions];
+        if(!gives.length||!takes.length)throw Error("Выберите подарки с обеих сторон");
+        if(gives.length>10||takes.length>10)throw Error("Максимум 10 подарков с каждой стороны");
+        const owner=takes[0].dataset.owner;
+        if(takes.some(x=>x.dataset.owner!==owner))throw Error("Получаемые подарки должны принадлежать одному пользователю");
+        await mutate("swap-create", {to:owner,give:gives,take:takes.map(x=>x.value)});
         modal.close();
         toast("Обмен предложен");
         break;
@@ -1224,8 +1291,8 @@ document.addEventListener("click", async (e) => {
           (g) => !g.bundle && !g.listing,
         );
         show(
-          "Создать набор",
-          `<div class="detail"><p class="muted">Выберите от 2 до 20 подарков без активных объявлений и предложений.</p>${gs.map((g) => `<label class="bundle-choice"><input type="checkbox" name="bundle-gift" value="${esc(g.id)}"> ${esc(g.collection)} #${esc(g.number)}</label>`).join("") || empty("Нет доступных подарков")}<label>Общая цена, ${cur()}<input id="bundle-price" inputmode="decimal"></label>${btn("Выставить набор", "bundle-create", "", "accent")}</div>`,
+          "Создать коллекцию подарков",
+          `<div class="detail"><p class="muted">Выберите от 2 до 20 подарков без активных объявлений и предложений.</p>${gs.map((g) => `<label class="bundle-choice"><input type="checkbox" name="bundle-gift" value="${esc(g.id)}"> ${esc(g.collection)} #${esc(g.number)}</label>`).join("") || empty("Нет доступных подарков")}<label>Общая цена, ${cur()}<input id="bundle-price" inputmode="decimal"></label>${btn("Выставить коллекцию", "bundle-create", "", "accent")}</div>`,
         );
         break;
       }
@@ -1238,14 +1305,14 @@ document.addEventListener("click", async (e) => {
           ].map((x) => x.value),
         });
         modal.close();
-        toast("Набор выставлен");
+        toast("Коллекция выставлена");
         break;
       case "bundle-detail": {
         const b = state.bundles.find((x) => x.id === id);
-        if (!b) throw Error("Набор недоступен");
+        if (!b) throw Error("Коллекция недоступна");
         quotedBundle = b;
         show(
-          "Купить набор",
+          "Купить коллекцию",
           `<div class="detail">${b.gifts.map((g) => `<div class="row">${esc(g.collection)} #${esc(g.number)}</div>`).join("")}<div class="metric">${money(b.price)}</div>${btn("Подтвердить покупку", "bundle-buy", b.id, "accent")}</div>`,
         );
         break;
@@ -1255,11 +1322,11 @@ document.addEventListener("click", async (e) => {
         if (quotedBundle?.id !== id) throw Error("Обновите набор");
         await mutate("bundle-buy", { id, version: quotedBundle.version });
         modal.close();
-        toast("Набор куплен");
+        toast("Коллекция куплена");
         break;
       case "bundle-cancel":
         show(
-          "Расформировать набор",
+          "Снять коллекцию набор",
           btn("Подтвердить", "bundle-cancel-confirm", id, "accent"),
         );
         break;
@@ -1267,7 +1334,7 @@ document.addEventListener("click", async (e) => {
         busy = true;
         await mutate("bundle-cancel", { id });
         modal.close();
-        toast("Набор расформирован");
+        toast("Коллекция снята");
         break;
       case "cart-partial":
         busy = true;
@@ -1323,6 +1390,8 @@ document.addEventListener("click", async (e) => {
       case "catalog-open": state.page="market";state.tab="collections";render();scrollTo(0,0);break;
       case "personal-menu": personalMenu(id);break;
       case "personal-remove-confirm": show("Убрать ссылку?",`<div class="detail"><p>Подарок останется в Telegram. Удалится только ссылка из инвентаря MINION MARKET.</p>${btn("Убрать ссылку","personal-remove",id,"danger-action")}${btn("Отмена","personal-detail",id)}</div>`);break;
+      case "seller-open": await openSeller(id);break;
+      case "seller-back": state.page="market";render();break;
       case "activity-filter": if(["all","sold","listed"].includes(id)){state.activityFilter=id;render();}break;
       case "sales-tab": state.salesTab=id;render();break;
       case "home-filter":
@@ -1450,6 +1519,31 @@ document.addEventListener("click", async (e) => {
         modal.close();
         toast("Предложение отправлено");
         break;
+      case "counter":
+        inputSheet("Встречная цена","Цена в "+cur(),"counter-confirm",id);
+        break;
+      case "counter-confirm":
+        busy=true;await mutate("counter",{id,price:$("#value").value});modal.close();toast("Встречная цена отправлена");break;
+      case "negotiation-counter":
+        inputSheet("Встречная цена","Цена в "+cur(),"negotiation-counter-confirm",id);
+        break;
+      case "negotiation-counter-confirm":
+        busy=true;await mutate("negotiation-counter",{id,price:$("#value").value});modal.close();toast("Встречное предложение отправлено");break;
+      case "negotiation-accept":
+        show("Принять цену",btn("Подтвердить сделку","negotiation-accept-confirm",id,"accent"));
+        break;
+      case "negotiation-accept-confirm":
+        busy=true;await mutate("negotiation-accept",{id});modal.close();toast("Торг завершён");break;
+      case "negotiation-reject":
+        show("Отклонить встречное предложение",btn("Отклонить","negotiation-reject-confirm",id,"danger-action"));
+        break;
+      case "negotiation-reject-confirm":
+        busy=true;await mutate("negotiation-reject",{id});modal.close();toast("Предложение отклонено");break;
+      case "reject-offer":
+        show("Отклонить предложение",btn("Отклонить","reject-offer-confirm",id,"danger-action"));
+        break;
+      case "reject-offer-confirm":
+        busy=true;await mutate("reject-offer",{id});modal.close();toast("Предложение отклонено");break;
       case "accept":
         show(
           "Принять предложение",
@@ -1589,6 +1683,23 @@ document.addEventListener("click", async (e) => {
       case "favorites":
         cart("favorites");
         break;
+      case "referral-copy":
+        if(!navigator.clipboard?.writeText)throw Error("Буфер обмена недоступен");
+        await navigator.clipboard.writeText(id);toast("Реферальная ссылка скопирована");break;
+      case "subscription-new":
+        show("Новая подписка",`<div class="detail"><label>Коллекция<input id="sub-collection" maxlength="100" placeholder="Например, Plush Pepe"></label><label>Модель<input id="sub-model" maxlength="100"></label><label>Фон<input id="sub-backdrop" maxlength="100"></label><label>Узор<input id="sub-symbol" maxlength="100"></label><label>Максимальная цена (${esc(cur())})<input id="sub-max" type="number" min="0" step="0.000000001"></label><label>Редкость (если известна)<input id="sub-rarity" maxlength="100"></label>${btn("Создать подписку","subscription-create","","accent")}</div>`);
+        break;
+      case "subscription-create":
+        busy=true;await mutate("subscription-create",{collection:$("#sub-collection").value,model:$("#sub-model").value,backdrop:$("#sub-backdrop").value,symbol:$("#sub-symbol").value,maxPrice:$("#sub-max").value,rarity:$("#sub-rarity").value});modal.close();toast("Подписка создана");break;
+      case "subscription-delete":
+        busy=true;await mutate("subscription-delete",{id});toast("Подписка удалена");break;
+      case "gift-analytics": {
+        const data=await api("public/gifts/"+encodeURIComponent(id)+"/analytics");
+        const rows=(data.sales||[]).map(x=>`<div class="row"><span>${new Date(Number(x.created)).toLocaleString("ru")}</span><b>${money(x.price)}</b></div>`).join("");
+        const traitRows=[["Модели",data.models,"model"],["Фоны",data.backdrops,"backdrop"],["Узоры",data.symbols,"symbol"]].map(([label,items,key])=>`<section class="trait-floors"><h4>${label}</h4>${(items||[]).map(x=>`<div class="row"><span>${esc(x[key]||"—")}</span><b>${money(x.floor)}</b></div>`).join("")||`<p class="muted">Недостаточно данных</p>`}</section>`).join("");
+        show("История цены",`<div class="detail"><div class="row"><span>Минимальная цена сейчас</span><b>${data.floor==null?"Недостаточно данных":money(data.floor)}</b></div>${traitRows}<h3>Подтверждённые продажи</h3>${rows||empty("Истории продаж пока нет","Показываются только реальные сделки MINION MARKET.")}</div>`);
+        break;
+      }
       case "support":
         show(
           "Поддержка",
@@ -1625,9 +1736,11 @@ async function init() {
   app.innerHTML='<div class="shell loading-shell" aria-busy="true" aria-label="Загрузка маркета"><div class="skeleton skeleton-header"></div><div class="skeleton skeleton-banner"></div><div class="skeleton-row"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div></div></div>';
   try {
     const startRoute = new URLSearchParams(location.search).get("startapp");
-    if (["home","market","inventory","giveaways","profile","sales","activity","crash"].includes(startRoute)) state.page=startRoute;
-    if(startRoute==="offers"){state.page="market";state.tab="offers";}
+    const notificationGiftId=startRoute?.startsWith("gift_")?startRoute.slice(5):null;
+    if (["home","market","inventory","giveaways","profile","sales","activity","crash","seller","subscriptions"].includes(startRoute)) state.page=startRoute;
+    if(startRoute==="offers"||startRoute?.startsWith("trade_")){state.page="market";state.tab="offers";}
     if(startRoute==="wallet")state.page="profile";
+    if(notificationGiftId)state.page="market";
     for (let i = 0; i < 20 && !window.Telegram?.WebApp; i++)
       await new Promise((resolve) => setTimeout(resolve, 50));
     window.Telegram?.WebApp?.ready();
@@ -1650,6 +1763,7 @@ async function init() {
       }
     }
     render();
+    if(notificationGiftId){let gift=state.market.find(x=>x.id===notificationGiftId)||state.me?.inventory?.find(x=>x.id===notificationGiftId);if(!gift){try{gift=await api("public/gifts/"+encodeURIComponent(notificationGiftId));}catch{}}if(gift)detail(gift);}
   } catch (e) {
     app.innerHTML = empty("Не удалось запустить маркет", esc(e.message));
   } finally {startupComplete=true;finishSplash();}

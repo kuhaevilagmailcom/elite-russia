@@ -159,3 +159,6 @@ Baseline main CI 46386234913 passed. Both server entry points now serve the orig
 
 ## First-party storefront and centralized 1% fee (2026-11-30)
 PR #43 was merged after successful CI runs 46421995356 and 46421985414. The new branch centralizes the TEST trading fee at 100 basis points, applies integer rounding down to the minimum unit, uses the same calculation for single and bundle settlement and quotes, and publishes the rate in config for preview display. The quote separates buyer total, marketplace fee and seller proceeds. Telegram/network transfers do not occur in TEST. Added sync and async regression tests. New CI pending; no real finance or custody changes.
+
+## Public seller profiles (2026-11-30)
+Implemented public seller profiles with public display name, completed sales, active listings and event-derived achievements. Gift details link to the profile. No private fields, trust ratings, fabricated registration dates or paid promotion. CI pending.

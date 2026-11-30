@@ -341,7 +341,7 @@ const server = http.createServer(async (q, r) => {
             u.hash,
             Date.now() + 330000,
           );
-          market.user(u.id, u.name);
+          market.user(u.id, u.name,u.photoUrl);
           return { token: tokenFor(u.id), user: { id: u.id, name: u.name } };
         }),
       );
@@ -452,10 +452,15 @@ const server = http.createServer(async (q, r) => {
           u.id,
         ),
         offers: market.all(
-          "SELECT o.*,g.owner,g.collection,g.number FROM offers o JOIN gifts g ON g.id=o.gift WHERE (o.buyer=? OR g.owner=?) ORDER BY o.expires DESC",
+          "SELECT o.*,g.owner,g.collection,g.number FROM offers o JOIN gifts g ON g.id=o.gift WHERE (o.buyer=? OR o.seller=?) ORDER BY o.expires DESC",
           u.id,
           u.id,
         ),
+        offerRounds: market.all("SELECT r.*,o.gift,o.buyer,o.seller AS seller,g.owner AS current_owner,g.collection,g.number FROM offer_rounds r JOIN offers o ON o.id=r.offer_id JOIN gifts g ON g.id=o.gift WHERE o.buyer=? OR o.seller=? ORDER BY r.created DESC LIMIT 100",u.id,u.id),
+        subscriptions: market.all("SELECT * FROM smart_subscriptions WHERE user=? ORDER BY created DESC",u.id),
+        referral: market.referralInfo(u.id),
+        personalAnalytics: market.personalAnalytics(u.id),
+        achievements: market.achievements(u.id),
         notifications: market.all(
           "SELECT * FROM notifications WHERE user=? ORDER BY created DESC LIMIT 30",
           u.id,

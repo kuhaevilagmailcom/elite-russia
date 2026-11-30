@@ -1,6 +1,6 @@
 // Generate an asynchronous view of the existing business rules, not a second implementation.
 const ts=require('typescript'),fs=require('fs');
-const methods=new Set('get all run tx user post seed notify event expire market inventory balance list transfer settle buy offer accept cancel unlocked collectionOffer orderbook collectionCancel collectionFill bundleCreate bundles bundleCancel bundleBuy bulkBuy partialBuy analytics integrity quote mutate'.split(' '));
+const methods=new Set('get all run tx user post seed notify event expire market inventory balance list transfer settle buy offer accept cancel counter negotiationCounter negotiationAccept negotiationReject rejectOffer referralInfo attributeReferral creditReferral personalAnalytics achievements subscriptionCreate subscriptionDelete notifySubscriptions unlocked collectionOffer orderbook collectionCancel collectionFill bundleCreate bundles bundleCancel bundleBuy bulkBuy partialBuy analytics integrity quote mutate'.split(' '));
 const helpers=new Set('integrity quote consumeQuote swapCreate swapGift swapAccept swapCancel session tokenFor snapshot loadSnapshot maintenance'.split(' '));
 function convert(source,kind){const sf=ts.createSourceFile('input.js',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
 function walk(n){let edits=[],awaited=false;ts.forEachChild(n,c=>{const v=walk(c);if(v.text!==c.getText(sf))edits.push([c.getStart(sf)-n.getStart(sf),c.end-n.getStart(sf),v.text]);awaited||=v.awaited});let out=n.getText(sf);for(const [a,b,s] of edits.reverse())out=out.slice(0,a)+s+out.slice(b);
