@@ -66,7 +66,7 @@ export class CustodyPipeline {
         await this.market.run("INSERT INTO gift_metadata VALUES (?,?,?) ON CONFLICT(gift) DO UPDATE SET payload=excluded.payload,checked=excluded.checked",giftId,JSON.stringify(payload),Date.now());
         await this.market.run("INSERT INTO custody_assets VALUES (?,?,?,?,?,?)",giftId,this.connectionId,item.ownedGiftId,sender,"held",Date.now());
         await this.market.run("UPDATE custody_deposits SET gift=?,status='credited',updated=? WHERE connection=? AND owned_id=?",giftId,Date.now(),this.connectionId,item.ownedGiftId);
-        await this.market.notify(sender,"Коллекционный подарок поступил в «Мои подарки»: "+meta.collection+" #"+meta.number);
+        await this.market.notify(sender,"Коллекционный подарок поступил в «Мои подарки»: "+meta.collection+" #"+meta.number,"gift_"+giftId);
         return true;
       });
       if(result===true)credited++;else if(result==="conflict")conflicts++;
@@ -90,7 +90,7 @@ export class CustodyPipeline {
         await this.market.run("UPDATE listings SET status='cancelled' WHERE gift=? AND status='active'",row.gift);
         await this.market.run("UPDATE custody_assets SET status='withdrawn',updated=? WHERE gift=? AND status='withdraw_pending'",Date.now(),row.gift);
         await this.market.run("UPDATE custody_withdrawals SET status='completed',updated=?,error=NULL WHERE id=?",Date.now(),row.id);
-        await this.market.notify(row.user,"Вывод подарка в Telegram завершён");
+        await this.market.notify(row.user,"Вывод подарка в Telegram завершён","gift_"+row.gift);
       });
     }
   }
