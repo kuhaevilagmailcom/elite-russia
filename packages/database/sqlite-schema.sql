@@ -1,6 +1,6 @@
 PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,created INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY,balance INTEGER NOT NULL DEFAULT 0 CHECK(id='treasury' OR balance>=0));
 CREATE TABLE IF NOT EXISTS journal(id TEXT PRIMARY KEY,kind TEXT NOT NULL,src TEXT REFERENCES accounts(id),dst TEXT REFERENCES accounts(id),amount INTEGER NOT NULL CHECK(amount>0),ref TEXT NOT NULL,created INTEGER NOT NULL);
 CREATE TRIGGER IF NOT EXISTS journal_no_update BEFORE UPDATE ON journal BEGIN SELECT RAISE(ABORT,'immutable'); END;
@@ -9,6 +9,16 @@ CREATE TABLE IF NOT EXISTS gifts(id TEXT PRIMARY KEY,collection TEXT NOT NULL,nu
 CREATE TABLE IF NOT EXISTS listings(id TEXT PRIMARY KEY,gift TEXT REFERENCES gifts(id),seller TEXT REFERENCES users(id),price INTEGER NOT NULL CHECK(price>0),version INTEGER NOT NULL DEFAULT 1,status TEXT NOT NULL CHECK(status IN ('active','sold','cancelled')),created INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS one_listing ON listings(gift) WHERE status='active';
 CREATE TABLE IF NOT EXISTS offers(id TEXT PRIMARY KEY,gift TEXT REFERENCES gifts(id),buyer TEXT REFERENCES users(id),price INTEGER NOT NULL CHECK(price>0),status TEXT NOT NULL CHECK(status IN ('active','accepted','cancelled','expired')),expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS offer_rounds(id TEXT PRIMARY KEY,offer_id TEXT NOT NULL REFERENCES offers(id),proposer TEXT NOT NULL REFERENCES users(id),price INTEGER NOT NULL CHECK(price>0),status TEXT NOT NULL CHECK(status IN ('pending','accepted','rejected','superseded','expired')),created INTEGER NOT NULL,expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS offer_rounds_offer ON offer_rounds(offer_id,created);
+CREATE TABLE IF NOT EXISTS notification_outbox(id TEXT PRIMARY KEY,user TEXT NOT NULL,message TEXT NOT NULL,status TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL,delivered INTEGER);
+CREATE TABLE IF NOT EXISTS referral_codes(user TEXT PRIMARY KEY REFERENCES users(id),code TEXT UNIQUE NOT NULL,created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS referral_attributions(invitee TEXT PRIMARY KEY REFERENCES users(id),referrer TEXT NOT NULL REFERENCES users(id),created INTEGER NOT NULL,CHECK(invitee<>referrer));
+CREATE TABLE IF NOT EXISTS referral_earnings(id TEXT PRIMARY KEY,referrer TEXT NOT NULL REFERENCES users(id),invitee TEXT NOT NULL REFERENCES users(id),trade_ref TEXT NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),created INTEGER NOT NULL,UNIQUE(invitee,trade_ref));
+CREATE TABLE IF NOT EXISTS achievements(user TEXT NOT NULL REFERENCES users(id),code TEXT NOT NULL,awarded INTEGER NOT NULL,PRIMARY KEY(user,code));
+CREATE TABLE IF NOT EXISTS smart_subscriptions(id TEXT PRIMARY KEY,user TEXT NOT NULL REFERENCES users(id),collection TEXT NOT NULL DEFAULT '',model TEXT NOT NULL DEFAULT '',backdrop TEXT NOT NULL DEFAULT '',symbol TEXT NOT NULL DEFAULT '',max_price INTEGER,rarity TEXT NOT NULL DEFAULT '',active INTEGER NOT NULL CHECK(active IN(0,1)),created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS subscription_notifications(id TEXT PRIMARY KEY,subscription TEXT NOT NULL REFERENCES smart_subscriptions(id),listing TEXT NOT NULL,version INTEGER NOT NULL,created INTEGER NOT NULL,UNIQUE(subscription,listing,version));
+CREATE TABLE IF NOT EXISTS gift_rarities(gift TEXT NOT NULL REFERENCES gifts(id),attribute TEXT NOT NULL,rarity TEXT NOT NULL,PRIMARY KEY(gift,attribute));
 CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY,gift TEXT REFERENCES gifts(id),type TEXT NOT NULL,price INTEGER,created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS ownership(id TEXT PRIMARY KEY,gift TEXT REFERENCES gifts(id),previous TEXT REFERENCES users(id),next TEXT REFERENCES users(id),ref TEXT,created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS requests(user TEXT,key TEXT,action TEXT,body TEXT,result TEXT,PRIMARY KEY(user,key));

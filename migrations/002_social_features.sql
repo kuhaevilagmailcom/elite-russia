@@ -1,0 +1,13 @@
+BEGIN;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS created BIGINT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS offer_rounds(id TEXT PRIMARY KEY,offer_id TEXT NOT NULL REFERENCES offers(id),proposer TEXT NOT NULL REFERENCES users(id),price BIGINT NOT NULL CHECK(price>0),status TEXT NOT NULL CHECK(status IN ('pending','accepted','rejected','superseded','expired')),created BIGINT NOT NULL,expires BIGINT NOT NULL);
+CREATE INDEX IF NOT EXISTS offer_rounds_offer ON offer_rounds(offer_id,created);
+CREATE TABLE IF NOT EXISTS notification_outbox(id TEXT PRIMARY KEY,"user" TEXT NOT NULL,message TEXT NOT NULL,status TEXT NOT NULL,attempts BIGINT NOT NULL DEFAULT 0,created BIGINT NOT NULL,delivered BIGINT);
+CREATE TABLE IF NOT EXISTS referral_codes("user" TEXT PRIMARY KEY REFERENCES users(id),code TEXT UNIQUE NOT NULL,created BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS referral_attributions(invitee TEXT PRIMARY KEY REFERENCES users(id),referrer TEXT NOT NULL REFERENCES users(id),created BIGINT NOT NULL,CHECK(invitee<>referrer));
+CREATE TABLE IF NOT EXISTS referral_earnings(id TEXT PRIMARY KEY,referrer TEXT NOT NULL REFERENCES users(id),invitee TEXT NOT NULL REFERENCES users(id),trade_ref TEXT NOT NULL,amount BIGINT NOT NULL CHECK(amount>0),created BIGINT NOT NULL,UNIQUE(invitee,trade_ref));
+CREATE TABLE IF NOT EXISTS achievements("user" TEXT NOT NULL REFERENCES users(id),code TEXT NOT NULL,awarded BIGINT NOT NULL,PRIMARY KEY("user",code));
+CREATE TABLE IF NOT EXISTS smart_subscriptions(id TEXT PRIMARY KEY,"user" TEXT NOT NULL REFERENCES users(id),collection TEXT NOT NULL DEFAULT '',model TEXT NOT NULL DEFAULT '',backdrop TEXT NOT NULL DEFAULT '',symbol TEXT NOT NULL DEFAULT '',max_price BIGINT,rarity TEXT NOT NULL DEFAULT '',active BIGINT NOT NULL CHECK(active IN(0,1)),created BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS subscription_notifications(id TEXT PRIMARY KEY,subscription TEXT NOT NULL REFERENCES smart_subscriptions(id),listing TEXT NOT NULL,version BIGINT NOT NULL,created BIGINT NOT NULL,UNIQUE(subscription,listing,version));
+CREATE TABLE IF NOT EXISTS gift_rarities(gift TEXT NOT NULL REFERENCES gifts(id),attribute TEXT NOT NULL,rarity TEXT NOT NULL,PRIMARY KEY(gift,attribute));
+COMMIT;
