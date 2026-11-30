@@ -349,6 +349,15 @@ const server = http.createServer(async (q, r) => {
       if (listings.length>=5) achievements.push({id:"active-seller",title:"Активный продавец"});
       return json(r,200,{seller:{id:seller.id,name:seller.name},stats:{completedSales:sold,activeListings:listings.length},achievements,listings});
     }
+    const publicGiftAnalyticsMatch = method === "GET" && path.match(/^\/api\/v1\/public\/gifts\/([A-Za-z0-9_-]{1,120})\/analytics$/);
+    if (publicGiftAnalyticsMatch) {
+      const gift = await market.get("SELECT id,collection,number FROM gifts WHERE id=?", publicGiftAnalyticsMatch[1]);
+      if (!gift) return json(r,404,{error:"Подарок не найден"});
+      const sales = await market.all("SELECT price,created FROM activity WHERE gift=? AND type='sold' AND price IS NOT NULL ORDER BY created DESC LIMIT 100",gift.id);
+      const floor = await market.get("SELECT MIN(l.price) AS price FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=?",gift.collection);
+      const models = await market.all("SELECT g.model,MIN(l.price) AS floor FROM listings l JOIN gifts g ON g.id=l.gift WHERE l.status='active' AND g.collection=? GROUP BY g.model",gift.collection);
+      return json(r,200,{gift,sales,floor:floor?.price??null,models});
+    }
     if (method === "GET" && path === "/api/v1/public/collectibles") {
       const rows = await market.all(
         "SELECT payload FROM collectible_catalog ORDER BY checked DESC LIMIT 200",
