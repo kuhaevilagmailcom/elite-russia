@@ -95,3 +95,5 @@ In Gifts → Add, paste `https://t.me/nft/PlushPepe-123`. The bot verifies the g
 The restricted-mode home and `/markets` provide a read-only public catalog from Portals, MRKT and Tonnel. Search, collection/model/backdrop/symbol/currency filters, sorting, local favourites, gift details and external marketplace links are available. GRAM and TON prices are kept in exact minimal units and are not compared across currencies. The feed has a short cache and explicitly labels stale or unavailable sources.
 
 Set optional `PORTALS_PARTNER_TOKEN` and `MRKT_API_TOKEN` on the server only. Portals has a public fallback; MRKT is shown as requiring access when no token is configured. The catalog does not execute purchases, transfer NFTs, credit balances or enable live finance. The existing Mini App and personal inventory remain available at `/account`.
+
+Catalog browser regression: `python scripts/market_catalog_browser_test.py` (Playwright Chromium, mocked external feed, search/filter/favourites/detail and responsive widths).

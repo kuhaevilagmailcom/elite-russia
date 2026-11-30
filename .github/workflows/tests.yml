@@ -38,6 +38,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install playwright && python -m playwright install --with-deps chromium webkit
+      - run: python scripts/market_catalog_browser_test.py
       - run: |
           node --experimental-sqlite server-async.mjs > /tmp/minion.log 2>&1 &
           ready=0
