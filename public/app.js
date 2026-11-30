@@ -1688,7 +1688,8 @@ document.addEventListener("click", async (e) => {
       case "gift-analytics": {
         const data=await api("public/gifts/"+encodeURIComponent(id)+"/analytics");
         const rows=(data.sales||[]).map(x=>`<div class="row"><span>${new Date(Number(x.created)).toLocaleString("ru")}</span><b>${money(x.price)}</b></div>`).join("");
-        show("История цены",`<div class="detail"><div class="row"><span>Минимальная цена сейчас</span><b>${data.floor==null?"Недостаточно данных":money(data.floor)}</b></div><h3>Подтверждённые продажи</h3>${rows||empty("Истории продаж пока нет","Показываются только реальные сделки MINION MARKET.")}</div>`);
+        const traitRows=[["Модели",data.models,"model"],["Фоны",data.backdrops,"backdrop"],["Узоры",data.symbols,"symbol"]].map(([label,items,key])=>`<section class="trait-floors"><h4>${label}</h4>${(items||[]).map(x=>`<div class="row"><span>${esc(x[key]||"—")}</span><b>${money(x.floor)}</b></div>`).join("")||`<p class="muted">Недостаточно данных</p>`}</section>`).join("");
+        show("История цены",`<div class="detail"><div class="row"><span>Минимальная цена сейчас</span><b>${data.floor==null?"Недостаточно данных":money(data.floor)}</b></div>${traitRows}<h3>Подтверждённые продажи</h3>${rows||empty("Истории продаж пока нет","Показываются только реальные сделки MINION MARKET.")}</div>`);
         break;
       }
       case "support":
