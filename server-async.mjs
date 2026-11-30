@@ -87,6 +87,27 @@ const rate = new Map(),
   };
 let bot = null;
 const mediaCache = new Map();
+let dispatchingNotifications=false;
+async function dispatchNotifications(){
+  if(demo||!bot||dispatchingNotifications)return;
+  dispatchingNotifications=true;
+  try{
+    const rows=await market.all("SELECT * FROM notification_outbox WHERE status='pending' AND attempts<5 ORDER BY created LIMIT 20");
+    for(const row of rows){
+      if(!/^\d{1,20}$/.test(String(row.user))){
+        await market.run("UPDATE notification_outbox SET status='skipped',attempts=attempts+1 WHERE id=?",row.id);
+        continue;
+      }
+      try{
+        await bot.sendNotification(String(row.user),row.message,url+"/?startapp=profile");
+        await market.run("UPDATE notification_outbox SET status='delivered',attempts=attempts+1,delivered=? WHERE id=?",Date.now(),row.id);
+      }catch{
+        await market.run("UPDATE notification_outbox SET attempts=attempts+1,status=CASE WHEN attempts+1>=5 THEN 'failed' ELSE 'pending' END WHERE id=?",row.id);
+      }
+    }
+  }finally{dispatchingNotifications=false;}
+}
+setInterval(()=>{dispatchNotifications().catch(()=>{});},5000).unref();
 if (!demo && env.TELEGRAM_BOT_TOKEN && url.startsWith("https://")) {
   bot = new TelegramBotService({
     token: env.TELEGRAM_BOT_TOKEN,
@@ -306,6 +327,7 @@ const server = http.createServer(async (q, r) => {
         network: env.TON_NETWORK === "mainnet" ? "mainnet" : "testnet",
         currency: env.MARKET_CURRENCY || "GRAM",
         marketFeeBps: MARKET_FEE_BPS,
+        botUsername: health.bot.username || env.TELEGRAM_BOT_USERNAME || null,
         integrations: {
           telegramBot: health.bot.status,
           custody: health.custody.status,
@@ -337,7 +359,7 @@ const server = http.createServer(async (q, r) => {
     const publicSellerMatch = method === "GET" && path.match(/^\/api\/v1\/public\/sellers\/([A-Za-z0-9_-]{1,80})$/);
     if (publicSellerMatch) {
       const sellerId = publicSellerMatch[1];
-      const seller = await market.get("SELECT id,name FROM users WHERE id=?", sellerId);
+      const seller = await market.get("SELECT id,name,created FROM users WHERE id=?", sellerId);
       if (!seller) return json(r,404,{error:"Продавец не найден"});
       const listings = await market.all("SELECT g.id,g.collection,g.number,g.model,g.backdrop,g.symbol,g.art,g.price,l.version,l.created FROM gifts g JOIN listings l ON l.gift=g.id WHERE l.seller=? AND l.status='active' ORDER BY l.created DESC LIMIT 100",sellerId);
       const trades = await market.get("SELECT COUNT(DISTINCT ref) AS total FROM journal WHERE kind IN ('sale','bundle_sale') AND dst=?",sellerId+":available");
@@ -347,7 +369,7 @@ const server = http.createServer(async (q, r) => {
       if (sold>=10) achievements.push({id:"trades-10",title:"10 сделок"});
       if (sold>=100) achievements.push({id:"trades-100",title:"100 сделок"});
       if (listings.length>=5) achievements.push({id:"active-seller",title:"Активный продавец"});
-      return json(r,200,{seller:{id:seller.id,name:seller.name},stats:{completedSales:sold,activeListings:listings.length},achievements,listings});
+      return json(r,200,{seller:{id:seller.id,name:seller.name,createdAt:seller.created||null},stats:{completedSales:sold,activeListings:listings.length},achievements,listings});
     }
     const publicGiftAnalyticsMatch = method === "GET" && path.match(/^\/api\/v1\/public\/gifts\/([A-Za-z0-9_-]{1,120})\/analytics$/);
     if (publicGiftAnalyticsMatch) {
@@ -417,6 +439,7 @@ const server = http.createServer(async (q, r) => {
             Date.now() + 330000,
           );
           await market.user(u.id, u.name);
+          await market.attributeReferral(u.id,u.startParam);
           return {
             token: await tokenFor(u.id),
             user: { id: u.id, name: u.name },
@@ -557,6 +580,11 @@ const server = http.createServer(async (q, r) => {
           u.id,
           u.id,
         ),
+        offerRounds: await market.all("SELECT r.*,o.gift,o.buyer,g.owner AS seller,g.collection,g.number FROM offer_rounds r JOIN offers o ON o.id=r.offer_id JOIN gifts g ON g.id=o.gift WHERE o.buyer=? OR g.owner=? ORDER BY r.created DESC LIMIT 100",u.id,u.id),
+        subscriptions: await market.all("SELECT * FROM smart_subscriptions WHERE user=? ORDER BY created DESC",u.id),
+        referral: await market.referralInfo(u.id),
+        personalAnalytics: await market.personalAnalytics(u.id),
+        achievements: await market.achievements(u.id),
         notifications: await market.all(
           "SELECT * FROM notifications WHERE user=? ORDER BY created DESC LIMIT 30",
           u.id,
