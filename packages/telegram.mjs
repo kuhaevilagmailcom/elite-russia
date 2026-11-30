@@ -111,6 +111,12 @@ export class TelegramAPI {
     if(extension==="tgs") return {body:decodeTgs(body),type:"application/json; charset=utf-8"};
     return { body, type };
   }
+  async transferGift(connection, ownedGiftId, newOwnerChatId, starCount = 0) {
+    if (typeof connection !== "string" || !connection || typeof ownedGiftId !== "string" || !ownedGiftId || !Number.isSafeInteger(Number(newOwnerChatId)) || Number(newOwnerChatId) <= 0 || !Number.isInteger(starCount) || starCount < 0 || starCount > 1000000000) throw Error("Invalid Telegram gift transfer");
+    const params = { business_connection_id: connection, owned_gift_id: ownedGiftId, new_owner_chat_id: Number(newOwnerChatId) };
+    if (starCount > 0) params.star_count = starCount;
+    return this.call("transferGift", params);
+  }
   async custody(connection, owner) {
     const c = await this.call("getBusinessConnection", {
       business_connection_id: connection,
@@ -156,6 +162,7 @@ export class TelegramAPI {
           items,
           checkedAt: Date.now(),
           transferAllowed: Boolean(c.rights?.can_transfer_and_upgrade_gifts),
+          transferStarsAllowed: Boolean(c.rights?.can_transfer_stars),
         };
       if (r.next_offset === offset) throw Error("Repeated custody cursor");
       offset = r.next_offset;
