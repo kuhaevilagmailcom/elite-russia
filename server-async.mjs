@@ -334,6 +334,21 @@ const server = http.createServer(async (q, r) => {
     }
     // Public showcase metadata is separate from per-user gift references.
     // These records are verified Telegram getUniqueGift responses, not sale listings.
+    const publicSellerMatch = method === "GET" && path.match(/^\/api\/v1\/public\/sellers\/([A-Za-z0-9_-]{1,80})$/);
+    if (publicSellerMatch) {
+      const sellerId = publicSellerMatch[1];
+      const seller = await market.get("SELECT id,name FROM users WHERE id=?", sellerId);
+      if (!seller) return json(r,404,{error:"Продавец не найден"});
+      const listings = await market.all("SELECT g.id,g.collection,g.number,g.model,g.backdrop,g.symbol,g.art,g.price,l.version,l.created FROM gifts g JOIN listings l ON l.gift=g.id WHERE l.seller=? AND l.status='active' ORDER BY l.created DESC LIMIT 100",sellerId);
+      const trades = await market.get("SELECT COUNT(DISTINCT ref) AS total FROM journal WHERE kind IN ('sale','bundle_sale') AND dst=?",sellerId+":available");
+      const sold = Number(trades?.total||0);
+      const achievements = [];
+      if (sold>=1) achievements.push({id:"first-sale",title:"Первая продажа"});
+      if (sold>=10) achievements.push({id:"trades-10",title:"10 сделок"});
+      if (sold>=100) achievements.push({id:"trades-100",title:"100 сделок"});
+      if (listings.length>=5) achievements.push({id:"active-seller",title:"Активный продавец"});
+      return json(r,200,{seller:{id:seller.id,name:seller.name},stats:{completedSales:sold,activeListings:listings.length},achievements,listings});
+    }
     if (method === "GET" && path === "/api/v1/public/collectibles") {
       const rows = await market.all(
         "SELECT payload FROM collectible_catalog ORDER BY checked DESC LIMIT 200",

@@ -38,7 +38,7 @@ const state = {
   max: "",
   sort: "new",
   cart: new Map(),
-  cartTab: "cart", cartReturn: "home", cartReturnScroll: 0,
+  cartTab: "cart", cartReturn: "home", cartReturnScroll: 0, sellerProfile: null,
   market: [],
   activity: [],
   orderbook: [],
@@ -629,6 +629,11 @@ function personalDetail(slug){
  const trait=(label,value,rarity)=>`<div class="trait-row"><span>${label}</span><div><b>${esc(value||"—")}</b>${rarityText(rarity)}</div></div>`;
  show(g.collection+" #"+g.number,`<div class="detail personal-detail"><div class="personal-preview">${giftMedia(g)}<span class="verified-source">Telegram</span></div><div class="trait-table">${trait("Модель",g.model,g.modelRarity)}${trait("Фон",g.backdrop,g.backdropRarity)}${trait("Символ",g.symbol,g.symbolRarity)}</div><div class="ownership-note ${g.status==="not_observed"?"unobserved":""}">${icon("shield")}<div><b>${g.status==="not_observed"?"Не найден при последней проверке":"Найден в списке Telegram"}</b><p>Последнее обнаружение: ${esc(new Date(g.checkedAt).toLocaleString("ru"))}. Не доказывает право собственности или хранение на маркете.</p></div></div><a class="gift-link primary-link" href="https://t.me/nft/${encodeURIComponent(g.slug)}" target="_blank" rel="noopener noreferrer">Открыть в Telegram</a><p class="muted">Продажа на маркете пока недоступна.</p><div class="detail-actions">${btn("Проверить в Telegram","personal-refresh",g.slug)}${btn(icon("more"),"personal-menu",g.slug,"icon-button")}</div></div>`);
 }
+function sellerProfileContent(){
+ const p=state.sellerProfile;if(!p)return empty("Профиль продавца недоступен");
+ return `<section class="seller-profile"><div class="hero">${btn("← Назад","seller-back")}<h1>${esc(p.seller.name)}</h1></div><div class="profile-stats"><div><b>${p.stats.completedSales}</b><span>Завершённых продаж</span></div><div><b>${p.stats.activeListings}</b><span>Активных объявлений</span></div></div><section class="panel"><h3>Достижения</h3>${p.achievements.map(a=>`<span class="achievement-chip">${esc(a.title)}</span>`).join("")||`<p class="muted">Пока нет достижений</p>`}</section><h2>Подарки продавца</h2><div class="grid">${p.listings.map(g=>giftCard(g)).join("")||empty("Нет активных объявлений")}</div></section>`;
+}
+async function openSeller(id){if(!id)throw Error("Продавец не указан");state.sellerProfile=await api("public/sellers/"+encodeURIComponent(id));state.page="seller";render();scrollTo(0,0);}
 function profileContent(){
  const name=state.me?.user?.name||"Гость", photo=window.Telegram?.WebApp?.initDataUnsafe?.user?.photo_url;
  const avatar=`<div class="account-avatar initials profile-avatar"><span>${esc(name.slice(0,1).toUpperCase())}</span>${typeof photo==="string"&&/^https:\/\/[^\s]+$/i.test(photo)?`<img class="profile-photo" src="${esc(photo)}" alt="">`:""}</div>`;
@@ -729,6 +734,7 @@ async function verifyCrashRevealClient(reveal) {
 }
 function page() {
   if (state.page === "cart") return cartContent();
+  if (state.page === "seller") return sellerProfileContent();
   if (state.page === 'home') return homeContent();
   if (state.page === 'sales') return salesContent();
   if (state.page === "market") return marketContent();
@@ -870,7 +876,7 @@ function detail(g) {
   const mine = state.me?.inventory.some((x) => x.id === g.id);
   show(
     g.collection,
-    `<div class="detail">${art(g, false)}<div class="metric detail-price">${money(g.price)}</div><div class="panel"><div class="row"><span>Модель</span><b>${esc(g.model)}</b></div><div class="row"><span>Фон</span><b>${esc(g.backdrop)}</b></div><div class="row"><span>Символ</span><b>${esc(g.symbol)}</b></div><div class="row"><span>Floor коллекции</span><b>${money(g.floor)}</b></div></div>${mine && g.bundle ? '<p class="muted">Подарок заблокирован в наборе.</p>' : mine ? btn("Quick Sell", "quick-sell", g.id) + btn("Выставить / изменить цену", "sell", g.id, "accent") + btn("Передать в тестовом маркете", "send", g.id) : btn("Купить", "buy", g.id, "accent") + btn("Торг", "offer", g.id)}</div>`,
+    `<div class="detail">${art(g, false)}<div class="metric detail-price">${money(g.price)}</div><div class="panel"><div class="row"><span>Модель</span><b>${esc(g.model)}</b></div><div class="row"><span>Фон</span><b>${esc(g.backdrop)}</b></div><div class="row"><span>Символ</span><b>${esc(g.symbol)}</b></div>${g.seller?`<button class="text-action" data-action="seller-open" data-id="${esc(g.seller)}">Профиль продавца</button>`:""}<div class="row"><span>Floor коллекции</span><b>${money(g.floor)}</b></div></div>${mine && g.bundle ? '<p class="muted">Подарок заблокирован в наборе.</p>' : mine ? btn("Quick Sell", "quick-sell", g.id) + btn("Выставить / изменить цену", "sell", g.id, "accent") + btn("Передать в тестовом маркете", "send", g.id) : btn("Купить", "buy", g.id, "accent") + btn("Торг", "offer", g.id)}</div>`,
   );
 }
 let purchaseQuote;
@@ -1323,6 +1329,8 @@ document.addEventListener("click", async (e) => {
       case "catalog-open": state.page="market";state.tab="collections";render();scrollTo(0,0);break;
       case "personal-menu": personalMenu(id);break;
       case "personal-remove-confirm": show("Убрать ссылку?",`<div class="detail"><p>Подарок останется в Telegram. Удалится только ссылка из инвентаря MINION MARKET.</p>${btn("Убрать ссылку","personal-remove",id,"danger-action")}${btn("Отмена","personal-detail",id)}</div>`);break;
+      case "seller-open": await openSeller(id);break;
+      case "seller-back": state.page="market";render();break;
       case "activity-filter": if(["all","sold","listed"].includes(id)){state.activityFilter=id;render();}break;
       case "sales-tab": state.salesTab=id;render();break;
       case "home-filter":
@@ -1625,7 +1633,7 @@ async function init() {
   app.innerHTML='<div class="shell loading-shell" aria-busy="true" aria-label="Загрузка маркета"><div class="skeleton skeleton-header"></div><div class="skeleton skeleton-banner"></div><div class="skeleton-row"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div></div></div>';
   try {
     const startRoute = new URLSearchParams(location.search).get("startapp");
-    if (["home","market","inventory","giveaways","profile","sales","activity","crash"].includes(startRoute)) state.page=startRoute;
+    if (["home","market","inventory","giveaways","profile","sales","activity","crash","seller"].includes(startRoute)) state.page=startRoute;
     if(startRoute==="offers"){state.page="market";state.tab="offers";}
     if(startRoute==="wallet")state.page="profile";
     for (let i = 0; i < 20 && !window.Telegram?.WebApp; i++)
