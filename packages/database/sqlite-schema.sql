@@ -1,6 +1,6 @@
 PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,created INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,created INTEGER NOT NULL DEFAULT 0,photo_url TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY,balance INTEGER NOT NULL DEFAULT 0 CHECK(id='treasury' OR balance>=0));
 CREATE TABLE IF NOT EXISTS journal(id TEXT PRIMARY KEY,kind TEXT NOT NULL,src TEXT REFERENCES accounts(id),dst TEXT REFERENCES accounts(id),amount INTEGER NOT NULL CHECK(amount>0),ref TEXT NOT NULL,created INTEGER NOT NULL);
 CREATE TRIGGER IF NOT EXISTS journal_no_update BEFORE UPDATE ON journal BEGIN SELECT RAISE(ABORT,'immutable'); END;
@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS smart_subscriptions(id TEXT PRIMARY KEY,user TEXT NOT
 CREATE TABLE IF NOT EXISTS subscription_notifications(id TEXT PRIMARY KEY,subscription TEXT NOT NULL REFERENCES smart_subscriptions(id),listing TEXT NOT NULL,version INTEGER NOT NULL,created INTEGER NOT NULL,UNIQUE(subscription,listing,version));
 CREATE TABLE IF NOT EXISTS gift_rarities(gift TEXT NOT NULL REFERENCES gifts(id),attribute TEXT NOT NULL,rarity TEXT NOT NULL,PRIMARY KEY(gift,attribute));
 CREATE TABLE IF NOT EXISTS gift_metadata(gift TEXT PRIMARY KEY REFERENCES gifts(id),payload TEXT NOT NULL,checked INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS inventory_snapshots(user TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,total INTEGER NOT NULL,valued_count INTEGER NOT NULL,unvalued_count INTEGER NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(user,day));
+CREATE TABLE IF NOT EXISTS notification_targets(id TEXT PRIMARY KEY REFERENCES notification_outbox(id),target TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS custody_connections(id TEXT PRIMARY KEY,owner TEXT NOT NULL,enabled INTEGER NOT NULL,rights TEXT NOT NULL,updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS custody_deposits(connection TEXT NOT NULL,owned_id TEXT NOT NULL,sender TEXT,slug TEXT NOT NULL,gift TEXT,status TEXT NOT NULL,payload TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(connection,owned_id));
 CREATE TABLE IF NOT EXISTS custody_assets(gift TEXT PRIMARY KEY REFERENCES gifts(id),connection TEXT NOT NULL,owned_id TEXT NOT NULL UNIQUE,sender TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN('held','withdraw_pending','withdrawn','needs_review')),updated INTEGER NOT NULL);

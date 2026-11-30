@@ -341,7 +341,7 @@ const server = http.createServer(async (q, r) => {
             u.hash,
             Date.now() + 330000,
           );
-          market.user(u.id, u.name);
+          market.user(u.id, u.name,u.photoUrl);
           return { token: tokenFor(u.id), user: { id: u.id, name: u.name } };
         }),
       );

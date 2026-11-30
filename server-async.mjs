@@ -441,7 +441,7 @@ const server = http.createServer(async (q, r) => {
             u.hash,
             Date.now() + 330000,
           );
-          await market.user(u.id, u.name);
+          await market.user(u.id, u.name,u.photoUrl);
           await market.attributeReferral(u.id,u.startParam);
           return {
             token: await tokenFor(u.id),
