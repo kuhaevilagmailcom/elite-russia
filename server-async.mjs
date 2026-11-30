@@ -94,14 +94,14 @@ async function dispatchNotifications(){
   if(demo||!bot||dispatchingNotifications)return;
   dispatchingNotifications=true;
   try{
-    const rows=await market.all("SELECT * FROM notification_outbox WHERE status='pending' AND attempts<5 ORDER BY created LIMIT 20");
+    const rows=await market.all("SELECT o.*,COALESCE(t.target,'profile') AS target FROM notification_outbox o LEFT JOIN notification_targets t ON t.id=o.id WHERE o.status='pending' AND o.attempts<5 ORDER BY o.created LIMIT 20");
     for(const row of rows){
       if(!/^\d{1,20}$/.test(String(row.user))){
         await market.run("UPDATE notification_outbox SET status='skipped',attempts=attempts+1 WHERE id=?",row.id);
         continue;
       }
       try{
-        await bot.sendNotification(String(row.user),row.message,url+"/?startapp=profile");
+        await bot.sendNotification(String(row.user),row.message,url+"/?startapp="+encodeURIComponent(row.target||"profile"));
         await market.run("UPDATE notification_outbox SET status='delivered',attempts=attempts+1,delivered=? WHERE id=?",Date.now(),row.id);
       }catch{
         await market.run("UPDATE notification_outbox SET attempts=attempts+1,status=CASE WHEN attempts+1>=5 THEN 'failed' ELSE 'pending' END WHERE id=?",row.id);
