@@ -473,7 +473,7 @@ function bundleContent() {
           .map((g) => art(g, false))
           .join(
             "",
-          )}</div><div class="info"><b>Набор · ${b.gifts.length} подарков</b><div class="muted">${esc(b.gifts.map((g) => g.collection).join(", "))}</div><div class="price">${money(b.price)}</div>${state.me?.ownBundles.includes(b.id) ? btn("Расформировать", "bundle-cancel", b.id) : btn("Купить набор", "bundle-detail", b.id, "accent")}</div></article>`,
+          )}</div><div class="info"><b>Набор · ${b.gifts.length} подарков</b><div class="muted">${esc(b.gifts.map((g) => g.collection).join(", "))}</div><div class="price">${money(b.price)}</div>${state.me?.ownBundles.includes(b.id) ? btn("Расформировать", "bundle-cancel", b.id) : btn("Купить коллекцию", "bundle-detail", b.id, "accent")}</div></article>`,
     )
     .join(
       "",
@@ -1132,18 +1132,19 @@ document.addEventListener("click", async (e) => {
         );
         show(
           "Предложить обмен",
-          `<div class="detail"><label>Ваш подарок<select id="swap-give">${mine.map((g) => `<option value="${esc(g.id)}">${esc(g.collection)} #${esc(g.number)}</option>`).join("")}</select></label><label>Получаемый подарок<select id="swap-take">${candidates.map((g) => `<option value="${esc(g.id)}" data-owner="${esc(g.owner)}">${esc(g.collection)} #${esc(g.number)} · ${esc(g.owner)}</option>`).join("")}</select></label><p class="muted">Только тестовые подарки. Обмен завершится после согласия получателя.</p>${mine.length && candidates.length ? btn("Отправить предложение", "swap-create", "", "accent") : empty("Нет доступных подарков")}</div>`,
+          `<div class="detail"><label>Ваши подарки (можно выбрать несколько)<select id="swap-give" multiple size="5">${mine.map((g) => `<option value="${esc(g.id)}">${esc(g.collection)} #${esc(g.number)}</option>`).join("")}</select></label><label>Подарки, которые хотите получить (один владелец)<select id="swap-take" multiple size="5">${candidates.map((g) => `<option value="${esc(g.id)}" data-owner="${esc(g.owner)}">${esc(g.collection)} #${esc(g.number)} · ${esc(g.owner)}</option>`).join("")}</select></label><p class="muted">Можно предложить до 10 подарков с каждой стороны. Обмен завершится после согласия получателя. Доплата в GRAM пока отключена до проверки платёжного механизма.</p>${mine.length && candidates.length ? btn("Отправить предложение", "swap-create", "", "accent") : empty("Нет доступных подарков")}</div>`,
         );
         break;
       }
       case "swap-create": {
         busy = true;
-        const t = $("#swap-take").selectedOptions[0];
-        await mutate("swap-create", {
-          to: t.dataset.owner,
-          give: [$("#swap-give").value],
-          take: [t.value],
-        });
+        const gives=[...$("#swap-give").selectedOptions].map(x=>x.value);
+        const takes=[...$("#swap-take").selectedOptions];
+        if(!gives.length||!takes.length)throw Error("Выберите подарки с обеих сторон");
+        if(gives.length>10||takes.length>10)throw Error("Максимум 10 подарков с каждой стороны");
+        const owner=takes[0].dataset.owner;
+        if(takes.some(x=>x.dataset.owner!==owner))throw Error("Получаемые подарки должны принадлежать одному пользователю");
+        await mutate("swap-create", {to:owner,give:gives,take:takes.map(x=>x.value)});
         modal.close();
         toast("Обмен предложен");
         break;
@@ -1278,8 +1279,8 @@ document.addEventListener("click", async (e) => {
           (g) => !g.bundle && !g.listing,
         );
         show(
-          "Создать набор",
-          `<div class="detail"><p class="muted">Выберите от 2 до 20 подарков без активных объявлений и предложений.</p>${gs.map((g) => `<label class="bundle-choice"><input type="checkbox" name="bundle-gift" value="${esc(g.id)}"> ${esc(g.collection)} #${esc(g.number)}</label>`).join("") || empty("Нет доступных подарков")}<label>Общая цена, ${cur()}<input id="bundle-price" inputmode="decimal"></label>${btn("Выставить набор", "bundle-create", "", "accent")}</div>`,
+          "Создать коллекцию подарков",
+          `<div class="detail"><p class="muted">Выберите от 2 до 20 подарков без активных объявлений и предложений.</p>${gs.map((g) => `<label class="bundle-choice"><input type="checkbox" name="bundle-gift" value="${esc(g.id)}"> ${esc(g.collection)} #${esc(g.number)}</label>`).join("") || empty("Нет доступных подарков")}<label>Общая цена, ${cur()}<input id="bundle-price" inputmode="decimal"></label>${btn("Выставить коллекцию", "bundle-create", "", "accent")}</div>`,
         );
         break;
       }
@@ -1292,14 +1293,14 @@ document.addEventListener("click", async (e) => {
           ].map((x) => x.value),
         });
         modal.close();
-        toast("Набор выставлен");
+        toast("Коллекция выставлена");
         break;
       case "bundle-detail": {
         const b = state.bundles.find((x) => x.id === id);
         if (!b) throw Error("Набор недоступен");
         quotedBundle = b;
         show(
-          "Купить набор",
+          "Купить коллекцию",
           `<div class="detail">${b.gifts.map((g) => `<div class="row">${esc(g.collection)} #${esc(g.number)}</div>`).join("")}<div class="metric">${money(b.price)}</div>${btn("Подтвердить покупку", "bundle-buy", b.id, "accent")}</div>`,
         );
         break;
@@ -1309,7 +1310,7 @@ document.addEventListener("click", async (e) => {
         if (quotedBundle?.id !== id) throw Error("Обновите набор");
         await mutate("bundle-buy", { id, version: quotedBundle.version });
         modal.close();
-        toast("Набор куплен");
+        toast("Коллекция куплена");
         break;
       case "bundle-cancel":
         show(
