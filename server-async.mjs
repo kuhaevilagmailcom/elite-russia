@@ -367,11 +367,9 @@ const server = http.createServer(async (q, r) => {
       const listings = await market.all("SELECT g.id,g.collection,g.number,g.model,g.backdrop,g.symbol,g.art,g.price,l.version,l.created FROM gifts g JOIN listings l ON l.gift=g.id WHERE l.seller=? AND l.status='active' ORDER BY l.created DESC LIMIT 100",sellerId);
       const trades = await market.get("SELECT COUNT(DISTINCT ref) AS total FROM journal WHERE kind IN ('sale','bundle_sale') AND dst=?",sellerId+":available");
       const sold = Number(trades?.total||0);
-      const achievements = [];
-      if (sold>=1) achievements.push({id:"first-sale",title:"Первая продажа"});
-      if (sold>=10) achievements.push({id:"trades-10",title:"10 сделок"});
-      if (sold>=100) achievements.push({id:"trades-100",title:"100 сделок"});
-      if (listings.length>=5) achievements.push({id:"active-seller",title:"Активный продавец"});
+      const achievementRows = await market.achievements(sellerId);
+      const achievementTitles = {first_purchase:"Первая покупка",first_sale:"Первая продажа",collector:"Коллекционер",active_seller:"Активный продавец",trades_10:"10 сделок",trades_100:"100 сделок",early_user:"Ранний пользователь"};
+      const achievements = achievementRows.map(x=>({id:x.code,title:achievementTitles[x.code]||x.code}));
       return json(r,200,{seller:{id:seller.id,name:seller.name,createdAt:seller.created||null},stats:{completedSales:sold,activeListings:listings.length},achievements,listings});
     }
     const publicGiftAnalyticsMatch = method === "GET" && path.match(/^\/api\/v1\/public\/gifts\/([A-Za-z0-9_-]{1,120})\/analytics$/);
